@@ -40,8 +40,8 @@ se résolvent en moins d'une seconde.
 - [x] Cœur : pipeline + statistiques
 - [x] Exports : Excel, PDF, ZIP de reproductibilité
 - [x] Générateur de formulaire Google (Apps Script + guide)
-- [ ] Interface : pages Configuration, Choix, Formulaire
-- [ ] Interface : Données, Priorités, Répartition
+- [x] Interface : pages Configuration, Choix, Formulaire
+- [x] Interface : Données, Priorités, Répartition
 - [ ] Empaquetage `.exe` (PyInstaller)
 - [ ] Documentation (README)
 
@@ -53,13 +53,16 @@ se résolvent en moins d'une seconde.
 - Pipeline (journal, environnement) + statistiques + 5 tests : 52 tests au total, tous verts.
 - Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide ; **script jamais exécuté dans Google, à vérifier au premier usage**) : 61 tests verts.
 - Rapport PDF (5-6 pages A4 : synthèse, distribution des rangs, groupes, préférences, blocs, tableau par groupe), vérifié visuellement : 65 tests verts.
+- Interface PySide6 complète (assistant en 5 étapes, calcul dans un thread, 3 téléchargements) + 9 tests de parcours hors écran : 74 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
+- **PySide6 6.12.1 ne se charge pas sur cette machine** (DLL manquante) : version épinglée à 6.8.3. Le mode « offscreen » de Qt n'a pas de polices : pour des captures lisibles, utiliser la plateforme Windows (fenêtre déplacée hors écran).
 
 ## Prochaine étape
 
-Interface PySide6 : `ui/` contient déjà state, style, widgets, page Configuration ; reste Choix, Formulaire, Données, Priorités, Répartition, fenêtre principale, `app.py`, tests offscreen.
+Empaquetage `.exe` : `.uild_exe.bat` (PyInstaller, `RepartitionBlocs.spec` déjà écrit mais **jamais exécuté**) puis test de l'exécutable ; compléter le README.
 
 ## Notes
 
 - Le dépôt ne doit jamais contenir de noms d'étudiants (voir `.gitignore`).
+- Thème clair forcé (`setColorScheme(Light)`) : sinon le mode sombre de Windows rend les barres de défilement noires.
 - Fichiers de départ hors dépôt : classeur Excel `repartition-de-groupes.xlsx` et macro `Repartition.bas`
   (un dossier au-dessus) ; l'application reprend le même modèle.
