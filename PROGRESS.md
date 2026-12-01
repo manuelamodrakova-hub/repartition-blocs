@@ -35,7 +35,7 @@ se résolvent en moins d'une seconde.
 ## État d'avancement
 
 - [x] Environnement Python + dépôt git
-- [ ] Cœur : configuration, solveur, tests
+- [x] Cœur : configuration, solveur, tests
 - [ ] Cœur : validation du fichier d'entrée
 - [ ] Cœur : pipeline + statistiques
 - [ ] Exports : Excel, PDF, ZIP de reproductibilité
@@ -48,10 +48,11 @@ se résolvent en moins d'une seconde.
 ## Journal
 
 - Dépôt créé ; environnement `.venv` (voir `requirements.txt`, versions complètes dans `requirements.lock.txt`).
+- Config + solveur MILP + 23 tests (pytest) : OK.
 
 ## Prochaine étape
 
-Cœur Python : configuration + solveur + tests avec données synthétiques.
+Cœur Python : validation du fichier d'entrée (`repartition/validation.py`) + tests.
 
 ## Notes
 

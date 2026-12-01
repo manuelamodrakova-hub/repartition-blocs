@@ -1,0 +1,59 @@
+from repartition.config import Config, Group, Priorities
+
+
+def good():
+    return Config(n_blocs=2, n_prefs=3,
+                  groups=[Group("A", 5), Group("B", 5), Group("C", 5), Group("D", 5)])
+
+
+def test_default_config_is_valid():
+    assert Config().validate() == []
+
+
+def test_valid():
+    assert good().validate() == []
+
+
+def test_blocs_cannot_exceed_prefs():
+    c = good(); c.n_blocs = 4
+    assert any("blocs" in e for e in c.validate())
+
+
+def test_prefs_cannot_exceed_groups():
+    c = good(); c.n_prefs = 9
+    assert any("préférences" in e for e in c.validate())
+
+
+def test_duplicate_group_names_case_insensitive():
+    c = good(); c.groups[1].name = "a"
+    assert any("double" in e for e in c.validate())
+
+
+def test_capacity_and_name_checks():
+    c = good(); c.groups[0].capacity = 0; c.groups[1].name = " "
+    msgs = " ".join(c.validate())
+    assert "capacité" in msgs and "nom" in msgs
+
+
+def test_dates_order():
+    c = good(); c.bloc_starts = ["2027-03-10"]; c.bloc_ends = ["2027-03-01"]
+    assert any("date de fin" in e for e in c.validate())
+
+
+def test_bloc_titles_with_dates():
+    c = good(); c.bloc_labels = ["Rotation 1"]; c.bloc_starts = ["2027-02-22"]; c.bloc_ends = ["2027-03-19"]
+    assert c.bloc_title(0) == "Rotation 1 (22.02.2027 – 19.03.2027)"
+    assert c.bloc_title(1) == "Bloc 2"
+
+
+def test_roundtrip(tmp_path):
+    c = good(); c.bloc_labels = ["x"]; c.cost_function = "Rang"
+    p = tmp_path / "c.json"; c.save(p)
+    c2 = Config.load(p)
+    assert c2.to_dict() == c.to_dict()
+
+
+def test_priorities_default_empty_weight_3():
+    p = Priorities()
+    assert p.weights == {} and p.default_weight == 3.0
+    assert Priorities.from_dict(p.to_dict()).default_weight == 3.0
