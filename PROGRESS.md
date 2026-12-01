@@ -38,8 +38,8 @@ se résolvent en moins d'une seconde.
 - [x] Cœur : configuration, solveur, tests
 - [x] Cœur : validation du fichier d'entrée
 - [x] Cœur : pipeline + statistiques
-- [ ] Exports : Excel, PDF, ZIP de reproductibilité
-- [ ] Générateur de formulaire Google (Apps Script + guide)
+- [ ] Exports : Excel [x], ZIP de reproductibilité [x], PDF [ ]
+- [x] Générateur de formulaire Google (Apps Script + guide)
 - [ ] Interface : pages Configuration, Choix, Formulaire
 - [ ] Interface : Données, Priorités, Répartition
 - [ ] Empaquetage `.exe` (PyInstaller)
@@ -51,10 +51,11 @@ se résolvent en moins d'une seconde.
 - Config + solveur MILP + 23 tests (pytest) : OK.
 - Validation du fichier d'entrée (Excel/CSV, en-têtes Google Forms, doublons, capacité) + 24 tests : OK.
 - Pipeline (journal, environnement) + statistiques + 5 tests : 52 tests au total, tous verts.
+- Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide ; **script jamais exécuté dans Google, à vérifier au premier usage**) : 61 tests verts.
 
 ## Prochaine étape
 
-Exports : `export_excel.py`, `report_pdf.py`, `repro_zip.py` (+ tests).
+Intégrer `report_pdf.py` (sous-agent) puis l'interface PySide6 (pages Configuration, Choix, Formulaire).
 
 ## Notes
 
