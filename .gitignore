@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Build output
+build/
+dist/
+*.spec.bak
+
+# --- DONNÉES PERSONNELLES : ne jamais versionner -------------------------------------------
+# Réponses d'étudiants, clés d'anonymisation, résultats nominatifs, comparaisons...
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.zip
+*.pdf
+!tests/data/*.xlsx
+!tests/data/*.csv
+!docs/**/*.pdf
+
+# Config locale / sauvegardes de l'application
+config_local/
+*.local.json
+
+# Divers
+.DS_Store
+Thumbs.db
+~$*
