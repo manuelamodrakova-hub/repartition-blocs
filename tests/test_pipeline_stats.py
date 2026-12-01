@@ -70,3 +70,9 @@ def test_failed_run_is_reported_not_raised():
     run = pipeline.run(cfg, studs, Priorities())
     assert not run.result.ok
     assert any("ÉCHEC" in l for l in run.log)
+
+
+def test_selftest_runs(tmp_path):
+    from repartition.selftest import run_selftest
+    steps = run_selftest(tmp_path)
+    assert len(steps) == 4 and (tmp_path / "repro.zip").exists()

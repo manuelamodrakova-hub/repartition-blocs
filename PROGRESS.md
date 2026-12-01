@@ -42,8 +42,8 @@ se résolvent en moins d'une seconde.
 - [x] Générateur de formulaire Google (Apps Script + guide)
 - [x] Interface : pages Configuration, Choix, Formulaire
 - [x] Interface : Données, Priorités, Répartition
-- [ ] Empaquetage `.exe` (PyInstaller)
-- [ ] Documentation (README)
+- [x] Empaquetage `.exe` (PyInstaller)
+- [x] Documentation (README)
 
 ## Journal
 
@@ -53,12 +53,18 @@ se résolvent en moins d'une seconde.
 - Pipeline (journal, environnement) + statistiques + 5 tests : 52 tests au total, tous verts.
 - Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide ; **script jamais exécuté dans Google, à vérifier au premier usage**) : 61 tests verts.
 - Rapport PDF (5-6 pages A4 : synthèse, distribution des rangs, groupes, préférences, blocs, tableau par groupe), vérifié visuellement : 65 tests verts.
-- Interface PySide6 complète (assistant en 5 étapes, calcul dans un thread, 3 téléchargements) + 9 tests de parcours hors écran : 74 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
+- Interface PySide6 complète (assistant en 5 étapes, calcul dans un thread, 3 téléchargements) + 9 tests de parcours hors écran : 74 tests verts.
+- `--selftest` + `RepartitionBlocs.spec` : paquet PyInstaller construit (`dist/RepartitionBlocs`, ~310 Mo), auto-test OK **dans l'exécutable** (solveur, Excel, PDF, ZIP) et fenêtre lancée et réactive. 75 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
 - **PySide6 6.12.1 ne se charge pas sur cette machine** (DLL manquante) : version épinglée à 6.8.3. Le mode « offscreen » de Qt n'a pas de polices : pour des captures lisibles, utiliser la plateforme Windows (fenêtre déplacée hors écran).
 
 ## Prochaine étape
 
-Empaquetage `.exe` : `.uild_exe.bat` (PyInstaller, `RepartitionBlocs.spec` déjà écrit mais **jamais exécuté**) puis test de l'exécutable ; compléter le README.
+Version 0.1 complète. Pistes (voir README « Limites connues ») :
+1. **Tester le script Google Apps Script dans Google** (jamais exécuté) et ajuster si besoin.
+2. Contraintes individuelles Imposé / Interdit (existaient dans le classeur Excel).
+3. Alléger le paquet (~310 Mo) et/ou le signer ; éventuellement un installateur.
+4. Lire les remarques libres / préférences de dates A-B-C du formulaire.
+5. Tester sur les vraies données avec l'exécutable (le dépôt n'en contient aucune).
 
 ## Notes
 
