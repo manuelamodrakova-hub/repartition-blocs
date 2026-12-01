@@ -36,7 +36,7 @@ se résolvent en moins d'une seconde.
 
 - [x] Environnement Python + dépôt git
 - [x] Cœur : configuration, solveur, tests
-- [ ] Cœur : validation du fichier d'entrée
+- [x] Cœur : validation du fichier d'entrée
 - [ ] Cœur : pipeline + statistiques
 - [ ] Exports : Excel, PDF, ZIP de reproductibilité
 - [ ] Générateur de formulaire Google (Apps Script + guide)
@@ -49,10 +49,11 @@ se résolvent en moins d'une seconde.
 
 - Dépôt créé ; environnement `.venv` (voir `requirements.txt`, versions complètes dans `requirements.lock.txt`).
 - Config + solveur MILP + 23 tests (pytest) : OK.
+- Validation du fichier d'entrée (Excel/CSV, en-têtes Google Forms, doublons, capacité) + 24 tests : OK.
 
 ## Prochaine étape
 
-Cœur Python : validation du fichier d'entrée (`repartition/validation.py`) + tests.
+Cœur Python : pipeline + statistiques (`pipeline.py`, `stats.py`) + tests.
 
 ## Notes
 
