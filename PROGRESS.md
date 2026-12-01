@@ -38,7 +38,7 @@ se résolvent en moins d'une seconde.
 - [x] Cœur : configuration, solveur, tests
 - [x] Cœur : validation du fichier d'entrée
 - [x] Cœur : pipeline + statistiques
-- [ ] Exports : Excel [x], ZIP de reproductibilité [x], PDF [ ]
+- [x] Exports : Excel, PDF, ZIP de reproductibilité
 - [x] Générateur de formulaire Google (Apps Script + guide)
 - [ ] Interface : pages Configuration, Choix, Formulaire
 - [ ] Interface : Données, Priorités, Répartition
@@ -52,10 +52,11 @@ se résolvent en moins d'une seconde.
 - Validation du fichier d'entrée (Excel/CSV, en-têtes Google Forms, doublons, capacité) + 24 tests : OK.
 - Pipeline (journal, environnement) + statistiques + 5 tests : 52 tests au total, tous verts.
 - Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide ; **script jamais exécuté dans Google, à vérifier au premier usage**) : 61 tests verts.
+- Rapport PDF (5-6 pages A4 : synthèse, distribution des rangs, groupes, préférences, blocs, tableau par groupe), vérifié visuellement : 65 tests verts.
 
 ## Prochaine étape
 
-Intégrer `report_pdf.py` (sous-agent) puis l'interface PySide6 (pages Configuration, Choix, Formulaire).
+Interface PySide6 : `ui/` contient déjà state, style, widgets, page Configuration ; reste Choix, Formulaire, Données, Priorités, Répartition, fenêtre principale, `app.py`, tests offscreen.
 
 ## Notes
 
