@@ -1,0 +1,211 @@
+"""Page 5 : lancement de la répartition, journal d'exécution et téléchargements."""
+from __future__ import annotations
+
+import tempfile
+from datetime import date
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QThread, Qt, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
+                               QProgressBar, QPushButton, QVBoxLayout)
+
+from repartition import pipeline, stats
+from repartition.export_excel import build_excel
+from repartition.report_pdf import build_pdf
+from repartition.repro_zip import build_zip
+from .state import AppState
+from .widgets import Banner, Page, card
+
+
+class Worker(QObject):
+    log = Signal(str)
+    finished = Signal(object)
+
+    def __init__(self, cfg, students, priorities, source):
+        super().__init__()
+        self.args = (cfg, students, priorities, source)
+
+    def run(self):
+        try:
+            cfg, students, prio, source = self.args
+            self.finished.emit(pipeline.run(cfg, students, prio, source, log=self.log.emit))
+        except Exception as e:                       # erreur inattendue : remontée à l'interface
+            self.finished.emit(e)
+
+
+class RunPage(Page):
+    restart_requested = Signal()
+
+    def __init__(self, state: AppState):
+        super().__init__("Répartition", "Vérifiez le résumé puis lancez le calcul.",
+                         back_text="Retour", next_text="Nouvelle répartition")
+        self.next_btn.setObjectName("")
+        self.next_btn.setStyleSheet("")
+        self.next_btn.clicked.disconnect()
+        self.next_btn.clicked.connect(self.restart_requested.emit)
+        self.state = state
+        self._thread: QThread | None = None
+        # --- résumé
+        f, lay = card()
+        self.summary = QLabel()
+        self.summary.setTextFormat(Qt.RichText)
+        self.summary.setWordWrap(True)
+        lay.addWidget(self.summary)
+        row = QHBoxLayout()
+        self.run_btn = QPushButton("Repartition")
+        self.run_btn.setObjectName("primary")
+        self.run_btn.setStyleSheet("padding: 14px 40px; font-size: 13pt;")
+        self.run_btn.clicked.connect(self.start)
+        row.addWidget(self.run_btn)
+        row.addStretch()
+        lay.addLayout(row)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 1)
+        self.progress.setValue(0)
+        self.progress.setTextVisible(False)
+        lay.addWidget(self.progress)
+        self.body.addWidget(f)
+        # --- journal
+        self.logbox = QPlainTextEdit()
+        self.logbox.setReadOnly(True)
+        self.logbox.setFont(QFont("Consolas", 9))
+        self.logbox.setMinimumHeight(150)
+        self.logbox.setPlaceholderText("Le journal d'exécution s'affichera ici.")
+        self.body.addWidget(self.logbox)
+        # --- résultat
+        self.result_banner = Banner("", "ok")
+        self.body.addWidget(self.result_banner)
+        self.kpi_card, kl = card()
+        self.kpis = QGridLayout()
+        kl.addLayout(self.kpis)
+        dl = QHBoxLayout()
+        self.btn_xlsx = QPushButton("Répartition finale (Excel)")
+        self.btn_pdf = QPushButton("Statistiques et résultats (PDF)")
+        self.btn_zip = QPushButton("Archive de reproductibilité (ZIP)")
+        for b, fn in ((self.btn_xlsx, self.download_excel), (self.btn_pdf, self.download_pdf),
+                      (self.btn_zip, self.download_zip)):
+            b.setObjectName("primary")
+            b.clicked.connect(fn)
+            dl.addWidget(b)
+        kl.addLayout(dl)
+        self.saved = Banner("", "ok")
+        kl.addWidget(self.saved)
+        self.body.addWidget(self.kpi_card)
+        self.kpi_card.setVisible(False)
+
+    # ------------------------------------------------------------------------ cycle de vie
+    def on_enter(self):
+        st, c = self.state, self.state.cfg
+        n = len(st.validation.students) if st.validation and st.validation.ok else 0
+        dates = "".join(f"<br>&nbsp;&nbsp;• {c.bloc_title(t)}" for t in range(c.n_blocs))
+        self.summary.setText(
+            f"<b>{c.title}</b><br>{n} étudiants — {len(c.groups)} groupes ({sum(c.capacities)} places par bloc) — "
+            f"{c.n_prefs} préférences — coût « {c.cost_function} »<br>"
+            f"{c.n_blocs} bloc(s) :{dates}<br>"
+            f"{len(st.priorities.weights)} étudiant(s) prioritaire(s)"
+            + (f" (poids moyen {sum(st.priorities.weights.values()) / len(st.priorities.weights):.2f})"
+               if st.priorities.weights else ""))
+        self.run_btn.setEnabled(n > 0)
+
+    def start(self):
+        st = self.state
+        if not (st.validation and st.validation.ok):
+            return
+        self.logbox.clear()
+        self.result_banner.set("", "ok")
+        self.kpi_card.setVisible(False)
+        self.saved.set("", "ok")
+        self.run_btn.setEnabled(False)
+        self.back_btn.setEnabled(False)
+        self.progress.setRange(0, 0)                      # indéterminé
+        self._thread = QThread()
+        self._worker = Worker(st.cfg, st.validation.students, st.priorities, st.source_path)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.log.connect(self.logbox.appendPlainText)
+        self._worker.finished.connect(self._done)
+        self._worker.finished.connect(self._thread.quit)
+        self._thread.start()
+
+    def _done(self, out):
+        self.progress.setRange(0, 1)
+        self.progress.setValue(1 if not isinstance(out, Exception) and out.result.ok else 0)
+        self.run_btn.setEnabled(True)
+        self.back_btn.setEnabled(True)
+        self.finish(out)
+
+    def finish(self, out):
+        if isinstance(out, Exception):
+            self.logbox.appendPlainText(f"ERREUR INATTENDUE : {out}")
+            self.result_banner.set(f"❌ <b>Erreur inattendue</b> : {out}", "bad")
+            return
+        self.state.run = out
+        r = out.result
+        if not r.ok:
+            self.result_banner.set(f"❌ <b>{r.status}</b><br>{r.message}", "bad")
+            return
+        s = stats.compute(out)
+        k = s["kpi"]
+        status = "solution optimale" if r.status == "Optimal" else r.status
+        self.result_banner.set(f"✅ <b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s.", "ok")
+        while self.kpis.count():
+            it = self.kpis.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        items = [("Étudiants", f"{k['n_students']}"), ("Affectations", f"{k['n_assignments']}"),
+                 ("1er choix", f"{k['pct_top1']:.0%}"), (f"Top {k['top3']}", f"{k['pct_top3']:.0%}"),
+                 ("Rang moyen", f"{k['mean_rank']:.2f}"), ("Pire rang", f"{k['worst_rank']}"),
+                 ("Score moyen (0–100)", f"{k['mean_score']:.1f}"), ("Durée", f"{r.runtime:.2f} s")]
+        for i, (lab, val) in enumerate(items):
+            col = i % 4
+            row = (i // 4) * 2
+            v = QLabel(f"<span style='font-size:16pt;font-weight:600'>{val}</span>")
+            h = QLabel(lab)
+            h.setObjectName("hint")
+            self.kpis.addWidget(v, row, col)
+            self.kpis.addWidget(h, row + 1, col)
+        self.kpi_card.setVisible(True)
+
+    # ------------------------------------------------------------------------ enregistrements
+    def _stamp(self) -> str:
+        return date.today().isoformat()
+
+    def save_excel(self, path):
+        build_excel(self.state.run, path)
+
+    def save_pdf(self, path):
+        build_pdf(self.state.run, path)
+
+    def save_zip(self, path):
+        with tempfile.TemporaryDirectory() as td:
+            pdf = Path(td) / "statistiques_et_resultats.pdf"
+            build_pdf(self.state.run, pdf)
+            build_zip(self.state.run, path, extra={"output/statistiques_et_resultats.pdf": pdf})
+
+    def _download(self, title, default, flt, fn):
+        if not self.state.run or not self.state.run.result.ok:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, title, default, flt)
+        if not path:
+            return
+        try:
+            fn(path)
+            self.saved.set(f"Enregistré : {path}", "ok")
+        except PermissionError:
+            QMessageBox.warning(self, "Enregistrement impossible",
+                                "Le fichier est ouvert dans un autre programme (ex. Excel). Fermez-le et réessayez.")
+        except Exception as e:
+            QMessageBox.warning(self, "Enregistrement impossible", str(e))
+
+    def download_excel(self):
+        self._download("Enregistrer la répartition", f"repartition_{self._stamp()}.xlsx", "Excel (*.xlsx)",
+                       self.save_excel)
+
+    def download_pdf(self):
+        self._download("Enregistrer les statistiques", f"statistiques_{self._stamp()}.pdf", "PDF (*.pdf)",
+                       self.save_pdf)
+
+    def download_zip(self):
+        self._download("Enregistrer l'archive", f"reproductibilite_{self._stamp()}.zip", "ZIP (*.zip)",
+                       self.save_zip)
