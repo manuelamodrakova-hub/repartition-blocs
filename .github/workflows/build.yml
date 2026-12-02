@@ -17,7 +17,7 @@ jobs:
         include:
           - os: windows-latest
             name: windows
-          - os: macos-14            # Apple Silicon (arm64)
+          - os: macos-latest        # Apple Silicon (arm64)
             name: macos-arm64
     runs-on: ${{ matrix.os }}
     steps:
@@ -39,8 +39,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          dist\RepartitionBlocs\RepartitionBlocs.exe --selftest=selftest.txt
+          # l'exécutable est une application fenêtrée : attendre explicitement sa fin
+          $p = Start-Process -FilePath "dist\RepartitionBlocs\RepartitionBlocs.exe" -ArgumentList "--selftest=selftest.txt" -Wait -PassThru
           Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
           if (-not (Select-String -Path selftest.txt -Pattern "SELFTEST OK" -Quiet)) { exit 1 }
       - name: Self-test of the packaged app (macOS)
         if: runner.os == 'macOS'
