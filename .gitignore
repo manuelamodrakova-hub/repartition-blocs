@@ -30,3 +30,4 @@ config_local/
 .DS_Store
 Thumbs.db
 ~$*
+.pytest_tmp/
