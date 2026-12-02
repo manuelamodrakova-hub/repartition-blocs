@@ -56,7 +56,7 @@ se résolvent en moins d'une seconde.
 - Interface PySide6 complète (assistant en 5 étapes, calcul dans un thread, 3 téléchargements) + 9 tests de parcours hors écran : 74 tests verts.
 - `--selftest` + `RepartitionBlocs.spec` : paquet PyInstaller construit (`dist/RepartitionBlocs`, ~310 Mo), auto-test OK **dans l'exécutable** (solveur, Excel, PDF, ZIP) et fenêtre lancée et réactive. 75 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
 - **PySide6 6.12.1 ne se charge pas sur cette machine** (DLL manquante) : version épinglée à 6.8.3. Le mode « offscreen » de Qt n'a pas de polices : pour des captures lisibles, utiliser la plateforme Windows (fenêtre déplacée hors écran).
-- Distribution macOS préparée : `build_mac.sh`, `RepartitionBlocs.spec` (BUNDLE), `.github/workflows/build.yml` (Windows + macOS arm64) ; chemins de configuration multiplateformes. **Jamais exécuté sur un Mac ni sur GitHub** (YAML seulement validé syntaxiquement).
+- Distribution macOS préparée : `build_mac.sh`, `RepartitionBlocs.spec` (BUNDLE), `.github/workflows/build.yml` (Windows + macOS arm64) ; chemins de configuration multiplateformes. Dépôt privé `Corkman99/repartition-blocs` ; **CI verte (run 46823668998)** : tests + build + auto-test du paquet sur Windows et macOS (Apple Silicon). Le `.app` n'a toutefois **pas été lancé sur un vrai Mac** (seul l'auto-test sans interface a tourné sur le runner).
 
 ## Prochaine étape
 
