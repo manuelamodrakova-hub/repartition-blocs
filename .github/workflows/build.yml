@@ -1,0 +1,67 @@
+name: Build and test
+
+# Construit et teste l'application sous Windows et macOS. Les paquets sont téléchargeables
+# dans l'onglet « Actions » (artefacts) ; un tag vX.Y.Z les attache aussi à une Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-14            # Apple Silicon (arm64)
+            name: macos-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+      - name: Build (PyInstaller)
+        run: python -m PyInstaller RepartitionBlocs.spec --noconfirm --clean
+      - name: Self-test of the packaged app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dist\RepartitionBlocs\RepartitionBlocs.exe --selftest=selftest.txt
+          Get-Content selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern "SELFTEST OK" -Quiet)) { exit 1 }
+      - name: Self-test of the packaged app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          dist/RepartitionBlocs.app/Contents/MacOS/RepartitionBlocs --selftest=selftest.txt
+          cat selftest.txt
+          grep -q "SELFTEST OK" selftest.txt
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist\RepartitionBlocs -DestinationPath RepartitionBlocs-windows.zip
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/RepartitionBlocs.app RepartitionBlocs-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RepartitionBlocs-${{ matrix.name }}
+          path: RepartitionBlocs-*.zip
+          if-no-files-found: error
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RepartitionBlocs-*.zip

@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 # Construction : .venv\Scripts\pyinstaller RepartitionBlocs.spec --noconfirm
 # Résultat      : dist\RepartitionBlocs\RepartitionBlocs.exe (dossier à copier tel quel)
+import sys
 from PyInstaller.utils.hooks import collect_submodules
 
 hidden = collect_submodules("scipy.optimize") + collect_submodules("scipy.sparse") + [
@@ -27,3 +28,9 @@ pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="RepartitionBlocs", console=False,
           disable_windowed_traceback=False)
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="RepartitionBlocs")
+
+if sys.platform == "darwin":                       # paquet .app pour macOS
+    app = BUNDLE(coll, name="RepartitionBlocs.app", icon=None,
+                 bundle_identifier="ch.repartition.blocs",
+                 info_plist={"CFBundleName": "Répartition de blocs", "CFBundleShortVersionString": "0.1.0",
+                             "NSHighResolutionCapable": True})

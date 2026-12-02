@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,7 +14,14 @@ from repartition.validation import ValidationResult
 
 def appdata_dir() -> Path:
     override = os.environ.get("REPARTITION_APPDATA")
-    base = Path(override) if override else Path(os.environ.get("APPDATA", Path.home())) / "RepartitionBlocs"
+    if override:
+        base = Path(override)
+    elif sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home())) / "RepartitionBlocs"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "RepartitionBlocs"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "RepartitionBlocs"
     base.mkdir(parents=True, exist_ok=True)
     return base
 

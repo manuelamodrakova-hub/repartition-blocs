@@ -72,6 +72,29 @@ dist\RepartitionBlocs\RepartitionBlocs.exe --selftest=resultat.txt
 
 L'exécutable n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
 
+## Distribution macOS
+
+Une application Mac (`.app`) ne peut **pas** être construite depuis Windows : il faut un Mac ou un
+« runner » macOS. Deux possibilités :
+
+1. **Sur un Mac** (Python 3.12 installé) :
+   ```bash
+   python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+   ./build_mac.sh            # produit dist/RepartitionBlocs.app et lance l'auto-test
+   ```
+2. **Automatiquement avec GitHub Actions** : `.github/workflows/build.yml` construit et teste les paquets
+   Windows et macOS (Apple Silicon) à chaque push sur `main`, et les met à disposition comme artefacts
+   (onglet *Actions*) ; un tag `vX.Y.Z` les attache à une Release. Nécessite que le dépôt soit sur GitHub.
+
+Premier lancement sur Mac : l'application n'est ni signée ni « notarisée » par Apple, donc Gatekeeper la
+bloque. Faire **clic droit sur l'application > Ouvrir > Ouvrir**, ou, dans le Terminal :
+`xattr -dr com.apple.quarantine RepartitionBlocs.app`. La configuration est mémorisée dans
+`~/Library/Application Support/RepartitionBlocs`. Le paquet Apple Silicon ne fonctionne pas sur un Mac Intel
+(il faudrait un second paquet construit sur Intel).
+
+> État : la configuration macOS (spec PyInstaller, script, workflow) est écrite mais **n'a jamais été
+> exécutée sur un Mac** ; le code est multiplateforme mais seule la version Windows a été testée.
+
 ## Structure
 
 ```

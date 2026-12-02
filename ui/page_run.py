@@ -69,7 +69,10 @@ class RunPage(Page):
         # --- journal
         self.logbox = QPlainTextEdit()
         self.logbox.setReadOnly(True)
-        self.logbox.setFont(QFont("Consolas", 9))
+        mono = QFont()
+        mono.setFamilies(["Consolas", "Menlo", "Monaco", "Courier New"])
+        mono.setPointSize(9)
+        self.logbox.setFont(mono)
         self.logbox.setMinimumHeight(150)
         self.logbox.setPlaceholderText("Le journal d'exécution s'affichera ici.")
         self.body.addWidget(self.logbox)
