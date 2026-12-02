@@ -46,13 +46,21 @@ def save_last_config(cfg: Config) -> None:
 
 @dataclass
 class AppState:
-    cfg: Config = field(default_factory=load_last_config)
+    cfg: Config = field(default_factory=Config)      # vierge au démarrage
     priorities: Priorities = field(default_factory=Priorities)
     source_path: str = ""
     tolerate_duplicates: bool = False
     id_strategy: str = ""
     validation: ValidationResult | None = None
     run: RunData | None = None
+
+    def reset_all(self) -> None:
+        """Retour à l'état initial : configuration vierge et aucune donnée."""
+        self.cfg = Config()
+        self.tolerate_duplicates = False
+        self.id_strategy = ""
+        self.priorities = Priorities()
+        self.reset_data()
 
     def reset_data(self) -> None:
         self.source_path = ""

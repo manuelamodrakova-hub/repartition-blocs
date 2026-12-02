@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import date
 
 from PySide6.QtCore import Qt, QDate
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox,
                                QTabWidget, QTableWidget, QTableWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
@@ -41,7 +41,7 @@ class ConfigPage(Page):
         self.body.addWidget(self.errors)
         row = QHBoxLayout()
         for text, fn in (("Charger une configuration…", self._load), ("Enregistrer la configuration…", self._save),
-                         ("Réinitialiser (exemple)", self._reset)):
+                         ("Exemple", self._example), ("Tout effacer", self._reset)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             row.addWidget(b)
@@ -54,6 +54,16 @@ class ConfigPage(Page):
     def _build_general(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        mode = QHBoxLayout()
+        self.btn_single, self.btn_multi = QPushButton("Un seul bloc"), QPushButton("Plusieurs blocs")
+        self.mode_group = QButtonGroup(self)
+        for b in (self.btn_single, self.btn_multi):
+            b.setCheckable(True)
+            self.mode_group.addButton(b)
+            mode.addWidget(b)
+        mode.addStretch()
+        self.btn_single.setChecked(True)
+        lay.addLayout(mode)
         form = QFormLayout()
         self.spin_blocs = QSpinBox()
         self.spin_blocs.setRange(1, MAX_BLOCS)
@@ -61,7 +71,8 @@ class ConfigPage(Page):
         self.spin_prefs = QSpinBox()
         self.spin_prefs.setRange(1, MAX_PREFS)
         self.spin_prefs.setMaximumWidth(110)
-        form.addRow("Numero de Blocs :", self.spin_blocs)
+        self.lbl_blocs = QLabel("Numero de Blocs :")
+        form.addRow(self.lbl_blocs, self.spin_blocs)
         form.addRow("Nombre de préférences par étudiant :", self.spin_prefs)
         lay.addLayout(form)
         lay.addWidget(QLabel("<b>Groupes</b> — nom et capacité (places par bloc)"))
@@ -85,9 +96,31 @@ class ConfigPage(Page):
         row.addWidget(self.summary)
         lay.addLayout(row)
         self.tabs.addTab(w, "General")
+        self.btn_single.toggled.connect(self._on_mode)
         self.spin_blocs.valueChanged.connect(self._on_change)
         self.spin_prefs.valueChanged.connect(self._on_change)
         self.table.cellChanged.connect(lambda *_: self._on_change())
+
+    @property
+    def multi(self) -> bool:
+        return self.btn_multi.isChecked()
+
+    def _apply_mode(self):
+        """Mode un seul bloc : on masque tout ce qui concerne les blocs multiples."""
+        m = self.multi
+        self.lbl_blocs.setVisible(m)
+        self.spin_blocs.setVisible(m)
+        self.blocs_box.setVisible(m)
+
+    def _on_mode(self, *_):
+        if getattr(self, "_loading", False):
+            return
+        self._apply_mode()
+        if self.multi and self.spin_blocs.value() < 2:
+            self.spin_blocs.setValue(2)
+        elif not self.multi:
+            self.spin_blocs.setValue(1)
+        self._on_change()
 
     def _add_group(self, name: str, cap: int):
         self.table.blockSignals(True)
@@ -126,9 +159,13 @@ class ConfigPage(Page):
         self.spin_time.setSuffix(" s")
         form.addRow("Limite de temps du solveur :", self.spin_time)
         lay.addLayout(form)
-        lay.addWidget(QLabel("<b>Blocs</b> — libellé et dates (facultatif)"))
+        self.blocs_box = QWidget()
+        bl = QVBoxLayout(self.blocs_box)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.addWidget(QLabel("<b>Blocs</b> — libellé et dates (facultatif)"))
         self.blocs_grid = QGridLayout()
-        lay.addLayout(self.blocs_grid)
+        bl.addLayout(self.blocs_grid)
+        lay.addWidget(self.blocs_box)
         hint = QLabel("Rang au carré : pénalise davantage les mauvais choix (répartition plus équitable). "
                       "Rang : somme des rangs. Exponentielle : pénalise très fortement les derniers choix.")
         hint.setObjectName("hint")
@@ -185,7 +222,7 @@ class ConfigPage(Page):
             groups.append(Group(name, cap))
         iso = lambda d: "" if d.date() == NO_DATE else d.date().toString(Qt.ISODate)
         return Config(title=self.edit_title.text().strip() or "Répartition de blocs",
-                      n_blocs=self.spin_blocs.value(), n_prefs=self.spin_prefs.value(), groups=groups,
+                      n_blocs=self.spin_blocs.value() if self.multi else 1, n_prefs=self.spin_prefs.value(), groups=groups,
                       bloc_labels=[w[0].text().strip() for w in self._bloc_widgets],
                       bloc_starts=[iso(w[1]) for w in self._bloc_widgets],
                       bloc_ends=[iso(w[2]) for w in self._bloc_widgets],
@@ -199,6 +236,8 @@ class ConfigPage(Page):
         for g in cfg.groups:
             self._add_group(g.name, g.capacity)
         self.spin_blocs.setValue(cfg.n_blocs)
+        (self.btn_multi if cfg.n_blocs > 1 else self.btn_single).setChecked(True)
+        self._apply_mode()
         self.spin_prefs.setValue(cfg.n_prefs)
         self.edit_title.setText(cfg.title)
         self.combo_cost.setCurrentText(cfg.cost_function)
@@ -210,7 +249,7 @@ class ConfigPage(Page):
     def _on_change(self, *_):
         if getattr(self, "_loading", False):
             return
-        n = self.spin_blocs.value()
+        n = self.spin_blocs.value() if self.multi else 1
         if n != len(self._bloc_widgets):                   # conserver ce qui est déjà saisi
             cur = self.read_cfg()
             self._rebuild_blocs(n, cur.bloc_labels, cur.bloc_starts, cur.bloc_ends)
@@ -239,6 +278,9 @@ class ConfigPage(Page):
                 self.load_from_cfg(Config.load(path))
             except Exception as e:
                 QMessageBox.warning(self, "Configuration invalide", f"Impossible de lire ce fichier : {e}")
+
+    def _example(self):
+        self.load_from_cfg(Config.example())
 
     def _reset(self):
         self.load_from_cfg(Config())

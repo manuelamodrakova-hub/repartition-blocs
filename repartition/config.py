@@ -32,12 +32,17 @@ class Config:
     title: str = "Répartition de blocs"
     n_blocs: int = 1                       # « Numero de Blocs »
     n_prefs: int = 8                       # nombre de préférences par étudiant
-    groups: list[Group] = field(default_factory=_default_groups)
+    groups: list[Group] = field(default_factory=list)       # vide par défaut (voir Config.example)
     bloc_labels: list[str] = field(default_factory=list)       # Personalisation
     bloc_starts: list[str] = field(default_factory=list)       # ISO yyyy-mm-dd ou ""
     bloc_ends: list[str] = field(default_factory=list)
     cost_function: str = "Rang au carré"   # Personalisation > Avancé
     time_limit: int = 120                  # secondes
+
+    @classmethod
+    def example(cls) -> "Config":
+        """Configuration d'exemple (12 groupes, 1 bloc, 8 préférences)."""
+        return cls(groups=_default_groups())
 
     # -- helpers -------------------------------------------------------------------------
     def bloc_label(self, t: int) -> str:

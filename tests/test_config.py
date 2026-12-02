@@ -7,7 +7,7 @@ def good():
 
 
 def test_default_config_is_valid():
-    assert Config().validate() == []
+    assert Config.example().validate() == []
 
 
 def test_valid():

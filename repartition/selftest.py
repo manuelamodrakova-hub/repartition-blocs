@@ -21,7 +21,8 @@ from .validation import Student
 def run_selftest(out_dir: str | Path | None = None) -> list[str]:
     """Retourne la liste des étapes réussies ; lève une exception au premier échec."""
     steps: list[str] = []
-    cfg = Config(n_blocs=2)
+    cfg = Config.example()
+    cfg.n_blocs = 2
     rnd = random.Random(0)
     students = [Student(f"Etudiant {i}", {"Nom": f"Nom{i}"}, rnd.sample(cfg.group_names, cfg.n_prefs))
                 for i in range(120)]

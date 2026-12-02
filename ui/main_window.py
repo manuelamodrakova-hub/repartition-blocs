@@ -60,7 +60,8 @@ class MainWindow(QMainWindow):
         page.on_enter()
 
     def restart(self) -> None:
-        self.state.reset_data()
+        self.state.reset_all()
+        self.pages["config"].load_from_cfg(self.state.cfg)
         self.pages["data"]._set_idle()
         self.pages["prio"].clear()
         self.go("config")

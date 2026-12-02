@@ -29,7 +29,7 @@ def qapp():
 @pytest.fixture
 def win(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("REPARTITION_APPDATA", str(tmp_path / "appdata"))
-    w = MainWindow(AppState(cfg=Config()))
+    w = MainWindow(AppState(cfg=Config.example()))
     w.show()
     qapp.processEvents()
     yield w
@@ -61,6 +61,7 @@ def wait_for(qapp, cond, timeout=30):
 def test_config_page_defaults_and_blocking(win):
     p = win.pages["config"]
     assert p.next_btn.isEnabled() and not p.errors.isVisible()
+    p.btn_multi.setChecked(True)
     p.spin_blocs.setValue(9)                       # plus de blocs que de préférences
     assert not p.next_btn.isEnabled() and p.errors.isVisible()
     p.spin_blocs.setValue(2)
@@ -73,6 +74,7 @@ def test_config_page_defaults_and_blocking(win):
 
 def test_config_roundtrip_with_dates(win):
     p = win.pages["config"]
+    p.btn_multi.setChecked(True)
     p.spin_blocs.setValue(2)
     p._bloc_widgets[0][0].setText("Rotation 1")
     from PySide6.QtCore import QDate
@@ -156,6 +158,7 @@ def test_priorities_page(win, tmp_path):
 
 def test_full_flow_run_and_downloads(qapp, win, tmp_path):
     cfg = win.state.cfg
+    win.pages["config"].btn_multi.setChecked(True)
     win.pages["config"].spin_blocs.setValue(2)
     win.go("choice", leave="config")
     f = tmp_path / "prefs.xlsx"
@@ -200,3 +203,18 @@ def test_infeasible_run_shows_reason(qapp, win, tmp_path):
     assert not win.pages["data"].next_btn.isEnabled()
     assert any("Capacité totale insuffisante" in win.pages["data"].issues.item(r, 3).text()
                for r in range(win.pages["data"].issues.rowCount()))
+
+
+def test_single_multi_toggle_and_restart(win):
+    p = win.pages["config"]
+    assert not p.multi and not p.spin_blocs.isVisible() and not p.blocs_box.isVisible()
+    assert p.read_cfg().n_blocs == 1
+    p.btn_multi.setChecked(True)
+    assert p.spin_blocs.isVisible() and p.read_cfg().n_blocs == 2
+    p.btn_single.setChecked(True)
+    assert p.read_cfg().n_blocs == 1
+    win.go("config")
+    win.restart()
+    assert win.stack.currentWidget() is p and p.table.rowCount() == 0 and not p.next_btn.isEnabled()
+    p._example()
+    assert p.table.rowCount() == 12 and p.next_btn.isEnabled()
