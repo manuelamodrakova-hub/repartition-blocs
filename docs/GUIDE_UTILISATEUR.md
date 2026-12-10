@@ -177,7 +177,8 @@ Un compteur indique le nombre d'étudiants prioritaires, ou « Aucune priorité 
 
 La page rappelle la configuration (étudiants, groupes, blocs, préférences, fonction de coût, priorités).
 
-1. Cliquez **Repartition**. Une barre de progression tourne ; la fenêtre reste utilisable.
+1. Cliquez **Repartition**. Une barre de progression tourne ; la fenêtre reste utilisable. Le bouton **Annuler**
+   interrompt le calcul (rien n'est conservé ; vous pouvez relancer ensuite).
 2. Le **journal d'exécution** affiche la taille du modèle, le statut, l'objectif et la durée. Typiquement, moins
    d'une seconde à quelques secondes.
 3. À la fin, des **indicateurs** apparaissent (étudiants, rang moyen, % de 1er choix, etc.) et trois boutons de

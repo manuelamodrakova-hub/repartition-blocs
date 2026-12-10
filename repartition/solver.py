@@ -28,6 +28,7 @@ trouvé en quelques secondes pour des centaines d'étudiants.
 """
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable, NamedTuple, Sequence
@@ -37,6 +38,7 @@ import numpy as np
 
 SOLVER_VERSION = "1.3"
 COST_FUNCTIONS = ("Rang", "Rang au carré", "Exponentielle")
+CANCELLED = "Annulé"                # statut d'un calcul interrompu par l'utilisateur
 
 
 def rank_cost(rank: int, fn: str) -> float:
@@ -115,6 +117,35 @@ def _count_per_student(options: Sequence[Option], n_students: int) -> list[int]:
     return count
 
 
+class Cancel:
+    """Demande d'arrêt du calcul, utilisable depuis un autre fil que celui du solveur.
+
+    `request()` arrête la résolution en cours (HiGHS s'interrompt en une fraction de seconde) et
+    empêche les suivantes de démarrer.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._requested = False
+        self._highs: "highspy.Highs | None" = None
+
+    @property
+    def requested(self) -> bool:
+        return self._requested
+
+    def request(self) -> None:
+        with self._lock:
+            self._requested = True
+            if self._highs is not None:
+                self._highs.cancelSolve()
+
+    def _attach(self, h: "highspy.Highs | None") -> None:
+        with self._lock:
+            self._highs = h
+            if h is not None and self._requested:
+                h.cancelSolve()
+
+
 @dataclass
 class _Solution:
     """Issue d'une résolution : `x` vaut None s'il n'y a pas de solution réalisable."""
@@ -188,14 +219,23 @@ class _Model:
         lp.integrality_ = [highspy.HighsVarType.kInteger] * self.nvar
         return lp
 
-    def solve(self, c: np.ndarray, time_limit: float, max_off_list: float | None = None) -> _Solution:
+    def solve(self, c: np.ndarray, time_limit: float, max_off_list: float | None = None,
+              cancel: Cancel | None = None) -> _Solution:
         """Minimise c.x ; `max_off_list` borne le nombre d'affectations hors liste."""
         h = highspy.Highs()
         h.setOptionValue("output_flag", False)
         h.setOptionValue("time_limit", float(time_limit))
         h.setOptionValue("mip_rel_gap", 0.0)
         h.passModel(self._lp(c, max_off_list))
-        h.run()
+        if cancel is None:
+            h.run()
+        else:
+            h.HandleUserInterrupt = True               # sans cela cancelSolve() est ignoré
+            cancel._attach(h)
+            try:
+                h.run()
+            finally:
+                cancel._attach(None)
         status, info = h.getModelStatus(), h.getInfo()
         if info.primal_solution_status != highspy.SolutionStatus.kSolutionStatusFeasible:
             return _Solution(None, infeasible=status == highspy.HighsModelStatus.kInfeasible)
@@ -221,10 +261,12 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
           prefs: Sequence[Sequence[str]], weights: Sequence[float] | None = None,
           cost_function: str = "Rang au carré", time_limit: float = 120.0,
           log: Callable[[str], None] | None = None, *,
-          guaranteed: Sequence[int] = (), guarantee_rank: int = 0) -> SolveResult:
+          guaranteed: Sequence[int] = (), guarantee_rank: int = 0,
+          cancel: Cancel | None = None) -> SolveResult:
     """Résout la répartition.
 
     guaranteed : indices des étudiants dont le rang est garanti <= guarantee_rank (contrainte dure).
+    cancel     : permet d'interrompre le calcul depuis un autre fil ; le statut est alors « Annulé ».
     """
     log = log or (lambda s: None)
     t0 = time.time()
@@ -237,6 +279,9 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
     def options(with_off_list: bool) -> list[Option]:
         return _options(clean, n_grp, off_rank, guard, guarantee_rank, with_off_list)
 
+    def cancelled() -> bool:
+        return cancel is not None and cancel.requested
+
     def remaining() -> float:
         return float(time_limit) - (time.time() - t0)
 
@@ -245,6 +290,8 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
                            n_variables=model.nvar if model else 0, n_constraints=model.n_rows if model else 0)
 
     def timeout(model: _Model) -> SolveResult:
+        if cancel is not None and cancel.requested:
+            return failure(CANCELLED, "Calcul annulé.", model)
         return failure("Aucune solution", "Limite de temps atteinte avant d'obtenir une solution : "
                                           "augmentez la limite de temps du solveur.", model)
 
@@ -278,7 +325,9 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         model = _Model(listed, n_stu, capacities, T)
         log(f"Choix listés : {model.nvar} variables binaires, {model.n_rows} contraintes. "
             f"Lancement du solveur HiGHS (limite de temps : {time_limit:.0f} s)...")
-        res = model.solve(model.cost(weights, cost_function), remaining())
+        res = model.solve(model.cost(weights, cost_function), remaining(), cancel=cancel)
+        if cancelled():
+            return timeout(model)
         if res.x is not None:
             log("Tous les étudiants sont placés dans un de leurs choix.")
             return success(model, res, ["Tous les étudiants placés dans leurs choix"], res.optimal)
@@ -293,7 +342,9 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
     log(f"Avec groupes hors liste : {model.nvar} variables binaires, {model.n_rows} contraintes.")
     if remaining() <= 0:
         return timeout(model)
-    res_a = model.solve(model.is_off, remaining())                 # A : le moins possible hors liste
+    res_a = model.solve(model.is_off, remaining(), cancel=cancel)  # A : le moins possible hors liste
+    if cancelled():
+        return timeout(model)
     if res_a.x is None:
         if not res_a.infeasible:
             return timeout(model)
@@ -306,8 +357,9 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
     log(f"  A : {n_off} affectation(s) hors liste au minimum.")
     if remaining() <= 0:
         return timeout(model)
-    res_b = model.solve(model.cost(weights, cost_function), remaining(), max_off_list=float(n_off))   # B : coût
-    if res_b.x is None:
+    res_b = model.solve(model.cost(weights, cost_function), remaining(), max_off_list=float(n_off),   # B : coût
+                        cancel=cancel)
+    if res_b.x is None or cancelled():
         return timeout(model)
     return success(model, res_b, [f"A : {n_off} affectation(s) hors liste (minimum)", "B : coût minimal"],
                    res_a.optimal and res_b.optimal)

@@ -87,7 +87,7 @@ def environment_info() -> dict:
 
 
 def run(cfg: Config, students: list[Student], priorities: Priorities, source_file: str = "",
-        log: Callable[[str], None] = lambda s: None) -> RunData:
+        log: Callable[[str], None] = lambda s: None, cancel: solver.Cancel | None = None) -> RunData:
     lines: list[str] = []
 
     def _log(msg: str):
@@ -109,8 +109,10 @@ def run(cfg: Config, students: list[Student], priorities: Priorities, source_fil
     res = solver.solve(cfg.group_names, cfg.capacities, cfg.n_blocs, [s.prefs for s in students],
                        weights, cfg.cost_function, cfg.time_limit, log=_log,
                        guaranteed=guaranteed,
-                       guarantee_rank=priorities.guarantee_rank)
-    if not res.ok:
+                       guarantee_rank=priorities.guarantee_rank, cancel=cancel)
+    if res.status == solver.CANCELLED:
+        _log("Calcul annulé par l'utilisateur.")
+    elif not res.ok:
         _log(f"ÉCHEC — {res.status} : {res.message}")
     else:
         _log(f"Terminé en {time.time() - t0:.2f} s.")

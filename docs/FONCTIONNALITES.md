@@ -112,7 +112,8 @@ feuille « Groupes autorisés » (nom + capacité).
 ### 2.5 Optimisation (`repartition/solver.py`, `repartition/pipeline.py`)
 
 - Résolution du MILP décrit dans [ALGORITHME.md](ALGORITHME.md) ; exécution dans un **thread séparé** (l'interface
-  reste réactive, barre de progression indéterminée).
+  reste réactive, barre de progression indéterminée). Un bouton **Annuler** interrompt le calcul en cours (arrêt en
+  moins d'une seconde, aucun résultat conservé) ; fermer la fenêtre pendant un calcul l'annule après confirmation.
 - Prétraitements : nettoyage des préférences (vides, inconnues, doublons ignorés avec conservation du rang
   d'origine) ; contrôles de faisabilité immédiats.
 - **Résolution en deux phases** (voir [ALGORITHME.md §6](ALGORITHME.md), avec pseudo-code) : d'abord le modèle « choix

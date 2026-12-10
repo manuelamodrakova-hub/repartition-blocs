@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayo
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from repartition import pipeline, stats
+from repartition.solver import CANCELLED, Cancel
 from .state import AppState
 from .widgets import Banner, Page, card
 
@@ -23,11 +24,12 @@ class Worker(QObject):
     def __init__(self, cfg, students, priorities, source):
         super().__init__()
         self.args = (cfg, students, priorities, source)
+        self.cancel = Cancel()
 
     def run(self):
         try:
             cfg, students, prio, source = self.args
-            self.finished.emit(pipeline.run(cfg, students, prio, source, log=self.log.emit))
+            self.finished.emit(pipeline.run(cfg, students, prio, source, log=self.log.emit, cancel=self.cancel))
         except Exception as e:                       # erreur inattendue : remontée à l'interface, avec sa trace
             e.details = traceback.format_exc()
             self.finished.emit(e)
@@ -59,6 +61,11 @@ class RunPage(Page):
         self.run_btn.setStyleSheet("padding: 14px 40px; font-size: 13pt;")
         self.run_btn.clicked.connect(self.start)
         row.addWidget(self.run_btn)
+        self.cancel_btn = QPushButton("Annuler")
+        self.cancel_btn.setToolTip("Interrompt le calcul en cours ; aucun résultat n'est conservé.")
+        self.cancel_btn.clicked.connect(self.cancel)
+        self.cancel_btn.setVisible(False)
+        row.addWidget(self.cancel_btn)
         row.addStretch()
         lay.addLayout(row)
         self.progress = QProgressBar()
@@ -141,10 +148,20 @@ class RunPage(Page):
     def is_running(self) -> bool:
         return self._thread is not None
 
+    def cancel(self):
+        """Demande l'arrêt du calcul en cours ; la page revient à l'état initial dès que le solveur s'arrête."""
+        if self._worker is not None:
+            self.cancel_btn.setEnabled(False)
+            self.cancel_btn.setText("Annulation…")
+            self._worker.cancel.request()
+
     def _set_busy(self, busy: bool):
-        """Pendant un calcul, rien ne doit modifier l'état partagé : tous les boutons sont bloqués."""
+        """Pendant un calcul, rien ne doit modifier l'état partagé : seul « Annuler » reste actif."""
         for b in (self.run_btn, self.back_btn, self.next_btn):
             b.setEnabled(not busy)
+        self.cancel_btn.setVisible(busy)
+        self.cancel_btn.setEnabled(busy)
+        self.cancel_btn.setText("Annuler")
         self.progress.setRange(0, 0 if busy else 1)          # (0, 0) = indéterminé
 
     def _thread_finished(self):
@@ -169,6 +186,10 @@ class RunPage(Page):
         if self.state.notice:
             self.logbox.appendPlainText(f"Avertissement : {self.state.notice}")
         r = out.result
+        if r.status == CANCELLED:
+            self.state.run = None
+            self.result_banner.set("Calcul annulé. Aucun résultat n'a été conservé.", "info")
+            return
         if not r.ok:
             self.result_banner.set(f"❌ <b>{r.status}</b><br>{r.message}", "bad")
             return
