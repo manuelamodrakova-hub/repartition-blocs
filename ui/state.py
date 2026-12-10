@@ -26,22 +26,30 @@ def appdata_dir() -> Path:
     return base
 
 
+def last_config_path() -> Path:
+    return appdata_dir() / "last_config.json"
+
+
 def load_last_config() -> Config:
-    p = appdata_dir() / "last_config.json"
-    try:
-        cfg = Config.load(p)
-        if not cfg.validate():
-            return cfg
-    except Exception:
-        pass
-    return Config()
+    """Dernière configuration mémorisée.
+
+    Lève `FileNotFoundError` s'il n'y en a pas, `OSError` si le fichier est illisible et `ValueError`
+    si son contenu n'est pas une configuration valide : l'appelant décide quoi afficher.
+    """
+    cfg = Config.load(last_config_path())
+    errs = cfg.validate()
+    if errs:
+        raise ValueError("Dernière configuration invalide : " + " ".join(errs))
+    return cfg
 
 
-def save_last_config(cfg: Config) -> None:
+def save_last_config(cfg: Config) -> str:
+    """Mémorise la configuration ; retourne un message d'erreur (chaîne vide si tout va bien)."""
     try:
-        cfg.save(appdata_dir() / "last_config.json")
-    except OSError:
-        pass
+        cfg.save(last_config_path())
+    except OSError as e:
+        return f"La configuration n'a pas pu être mémorisée ({e})."
+    return ""
 
 
 @dataclass
@@ -53,6 +61,7 @@ class AppState:
     id_strategy: str = ""
     validation: ValidationResult | None = None
     run: RunData | None = None
+    notice: str = ""                 # avertissement non bloquant à afficher (ex. mémorisation impossible)
 
     def reset_all(self) -> None:
         """Retour à l'état initial : configuration vierge et aucune donnée."""

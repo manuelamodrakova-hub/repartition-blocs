@@ -44,8 +44,9 @@ Sous le tableau, un résumé indique le nombre de groupes et le total de places 
 égal au nombre d'étudiants.
 
 Boutons en bas : **Charger une configuration…** / **Enregistrer la configuration…** (fichier JSON, utile pour
-réutiliser les groupes d'une année à l'autre), **Exemple** (12 groupes de démonstration), **Tout effacer**. La
-dernière configuration valide est **mémorisée automatiquement** et rechargée au prochain lancement.
+réutiliser les groupes d'une année à l'autre), **Dernière configuration**, **Exemple** (12 groupes de démonstration), **Tout effacer**. La
+dernière configuration utilisée est **mémorisée automatiquement** ; l'application démarre vierge et le bouton
+**Dernière configuration** la recharge.
 
 > Les noms de groupes doivent être uniques (majuscules et accents ne comptent pas) et exactement ceux que les étudiants
 > utiliseront dans leurs réponses.
