@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
@@ -9,7 +10,45 @@ import pandas as pd
 from .pipeline import RunData
 
 
-def compute(run: RunData) -> dict:
+class Kpi(TypedDict):
+    """Indicateurs globaux d'une répartition (les parts sont entre 0 et 1)."""
+    n_students: int
+    n_blocs: int
+    n_assignments: int
+    mean_rank: float
+    worst_rank: int
+    mean_score: float
+    pct_top1: float
+    pct_top3: float
+    pct_top5: float
+    top3: int                 # seuils réellement utilisés : min(3, N) et min(5, N)
+    top5: int
+    n_top1: int
+    objective: float | None
+    runtime: float
+    status: str
+    gap: float | None
+    n_priority: int
+    n_off_list: int
+
+
+class PriorityStats(TypedDict):
+    n_students: int
+    mean_rank: float
+    pct_top1: float
+    pct_top3: float
+
+
+class Stats(TypedDict):
+    kpi: Kpi
+    dist: pd.DataFrame                    # rang, tous, prioritaires, autres
+    priority: dict[str, PriorityStats]    # « Prioritaires » / « Autres étudiants » (si non vides)
+    groups: pd.DataFrame                  # une ligne par groupe
+    students: pd.DataFrame                # une ligne par étudiant
+    long: pd.DataFrame                    # une ligne par (étudiant, bloc)
+
+
+def compute(run: RunData) -> Stats:
     cfg, T, N = run.cfg, run.cfg.n_blocs, run.cfg.n_prefs
     lt = run.long_table()
     n_assign = len(lt)
@@ -22,7 +61,7 @@ def compute(run: RunData) -> dict:
     top5 = min(5, N)
     Nd = N + 1 if (lt["rang"] > N).any() else N      # le rang N+1 = « hors liste » (si présent)
     rank_counts = [int((lt["rang"] == k).sum()) for k in range(1, Nd + 1)]
-    kpi = {
+    kpi: Kpi = {
         "n_students": run.n, "n_blocs": T, "n_assignments": n_assign,
         "mean_rank": float(lt["rang"].mean()), "worst_rank": int(lt["rang"].max()),
         "mean_score": float(lt["score"].mean()),
@@ -40,7 +79,7 @@ def compute(run: RunData) -> dict:
     for label, flag in (("prioritaires", True), ("autres", False)):
         sub = lt[lt["prioritaire"] == flag]
         dist[label] = [int((sub["rang"] == k).sum()) for k in range(1, Nd + 1)]
-    prio = {}
+    prio: dict[str, PriorityStats] = {}
     for label, flag in (("Prioritaires", True), ("Autres étudiants", False)):
         sub = lt[lt["prioritaire"] == flag]
         if len(sub):

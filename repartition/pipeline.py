@@ -5,6 +5,8 @@ import platform
 import sys
 import time
 from dataclasses import dataclass, field
+from functools import cached_property
+from typing import Callable
 from datetime import datetime
 
 import numpy as np
@@ -38,8 +40,17 @@ class RunData:
     def is_priority(self, s: Student) -> bool:
         return s.id in self.priorities.weights
 
+    @cached_property
+    def info_columns(self) -> list[str]:
+        """Colonnes d'identité présentes chez au moins un étudiant, dans l'ordre de première apparition."""
+        return list(dict.fromkeys(k for s in self.students for k in s.info))
+
     def long_table(self) -> pd.DataFrame:
-        """Une ligne par (étudiant, bloc)."""
+        """Une ligne par (étudiant, bloc). Calculée une fois ; une copie est retournée."""
+        return self._long.copy()
+
+    @cached_property
+    def _long(self) -> pd.DataFrame:
         rows = []
         N = self.cfg.n_prefs
         for i, s in enumerate(self.students):
@@ -55,7 +66,7 @@ class RunData:
 
     def student_table(self) -> pd.DataFrame:
         """Une ligne par étudiant : rang moyen, score."""
-        lt = self.long_table()
+        lt = self._long
         g = lt.groupby("id", sort=False).agg(rang_moyen=("rang", "mean"), score=("score", "mean"),
                                               pire_rang=("rang", "max"))
         return g.reset_index()
@@ -68,7 +79,7 @@ def environment_info() -> dict:
 
 
 def run(cfg: Config, students: list[Student], priorities: Priorities, source_file: str = "",
-        log=lambda s: None) -> RunData:
+        log: Callable[[str], None] = lambda s: None) -> RunData:
     lines: list[str] = []
 
     def _log(msg: str):

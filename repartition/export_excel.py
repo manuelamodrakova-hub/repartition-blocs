@@ -16,15 +16,6 @@ THIN = Side(style="thin", color="A6A6A6")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
 
-def _info_columns(run: RunData) -> list[str]:
-    cols: list[str] = []
-    for s in run.students:
-        for k in s.info:
-            if k not in cols:
-                cols.append(k)
-    return cols
-
-
 def _autowidth(ws, min_w=8, max_w=48):
     widths: dict[int, int] = {}
     for row in ws.iter_rows():
@@ -56,7 +47,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
     # ------------------------------------------------------------------ vue étudiants
     ws = wb.active
     ws.title = "Vue étudiants"
-    info_cols = _info_columns(run)
+    info_cols = run.info_columns
     header = ["Étudiant"] + info_cols
     header += ["Prioritaire"]
     for t in range(T):
