@@ -12,7 +12,7 @@ _conda_bin = os.path.join(sys.base_prefix, "Library", "bin")
 if os.path.isdir(_conda_bin):
     os.environ["PATH"] = _conda_bin + os.pathsep + os.environ.get("PATH", "")
 
-hidden = collect_submodules("scipy.optimize") + collect_submodules("scipy.sparse") + [
+hidden = collect_submodules("highspy") + [
     "matplotlib.backends.backend_pdf", "openpyxl.cell._writer",
 ]
 # Modules Qt inutiles : allègent nettement le paquet
@@ -29,7 +29,7 @@ a = Analysis(
     # solver.py est copié dans l'archive de reproductibilité : il doit exister en tant que fichier
     datas=[("repartition/solver.py", "repartition")],
     hiddenimports=hidden,
-    excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "pytest"] + exclude_qt,
+    excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "pytest", "scipy"] + exclude_qt,
     noarchive=False,
 )
 # Fichiers Qt embarqués par défaut mais jamais chargés par l'application (Windows) :

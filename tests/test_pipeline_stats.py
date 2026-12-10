@@ -21,7 +21,7 @@ def test_run_records_log_and_environment():
     assert run.result.ok and run.result.status == "Optimal"
     assert any("Démarrage" in l for l in run.log) and any("Terminé" in l for l in run.log)
     assert logs == run.log
-    assert {"python", "scipy", "solver_version"} <= set(run.environment)
+    assert {"python", "highspy", "solver_version"} <= set(run.environment)
 
 
 def test_long_table_shape_and_scores():

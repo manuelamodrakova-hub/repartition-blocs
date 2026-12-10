@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         page.on_enter()
 
     def closeEvent(self, event) -> None:
-        """Le solveur ne peut pas être interrompu : on attend sa fin plutôt que de détruire un fil actif."""
+        """Pendant un calcul : on l'annule et on attend l'arrêt du solveur plutôt que de détruire un fil actif."""
         run = self.pages["run"]
         if not run.is_running():
             event.accept()
@@ -71,10 +71,10 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(
             self, "Calcul en cours",
             "Une répartition est en cours de calcul. Quitter quand même ?\n\n"
-            "Le résultat sera perdu ; l'application se fermera dès que le solveur s'arrêtera "
-            "(au plus tard à la limite de temps).")
+            "Le calcul sera annulé et son résultat perdu.")
         if answer == QMessageBox.Yes:
             run.close_when_done = True
+            run.cancel()
             QApplication.instance().setQuitOnLastWindowClosed(False)   # quitter seulement à la fin du calcul
             self.hide()
 

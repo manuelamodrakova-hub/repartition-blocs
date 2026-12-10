@@ -18,7 +18,7 @@ REPRODUCE_PY = '''\
 """Relance l'optimisation à partir des fichiers de cette archive et compare avec le résultat d'origine.
 
 Usage :   python code/reproduce.py          (depuis la racine de l'archive)
-Dépendances : numpy, scipy (voir code/requirements.txt). Code de sortie 0 = résultat identique.
+Dépendances : numpy, highspy (voir code/requirements.txt). Code de sortie 0 = résultat identique.
 """
 import csv
 import json
@@ -129,7 +129,7 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
     files["code/reproduce.py"] = REPRODUCE_PY.encode("utf-8")
     env = run.environment
     files["code/requirements.txt"] = (
-        f"numpy=={env.get('numpy', '')}\nscipy=={env.get('scipy', '')}\n").encode("utf-8")
+        f"numpy=={env.get('numpy', '')}\nhighspy=={env.get('highspy', '')}\n").encode("utf-8")
 
     for name, content in (extra or {}).items():
         files[name] = Path(content).read_bytes() if isinstance(content, Path) else (

@@ -25,7 +25,7 @@ pytest==9.2.0
 python-dateutil==4.0.0
 pytz==2026.6
 pywin32-ctypes==0.2.3
-scipy==1.13.1
+highspy==1.16.1
 setuptools==84.2.1
 shiboken6==6.8.3
 tzdata==2026.6
