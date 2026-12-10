@@ -102,13 +102,15 @@ $$
 U^\star=\min \sum_{p\in\mathcal P^{\text{hors}}}\sum_{t\in\mathcal T} x_{p,t}
 $$
 
-puis on impose $\sum_{p\in\mathcal P^{\text{hors}}}\sum_t x_{p,t}\le U^\star$ dans toutes les étapes suivantes. Ainsi aucun
-placement hors liste n'est fait « par confort » : il n'y en a que si c'est inévitable, et au minimum. Si $U^\star=0$,
-les variables hors liste sont simplement supprimées : le résultat est celui du modèle « classique » où chacun obtient un
-choix listé.
+puis on impose $\sum_{p\in\mathcal P^{\text{hors}}}\sum_t x_{p,t}\le U^\star$ pour minimiser le coût. Ainsi aucun
+placement hors liste n'est fait « par confort » : il n'y en a que si c'est inévitable, et au minimum.
+
+En pratique, on teste d'abord le modèle « classique » sans options hors liste : s'il a une solution, $U^\star=0$ et
+c'est le résultat ; le modèle élargi n'est construit que sinon (section 6).
 
 Un étudiant garanti (section 5) n'a jamais d'option hors liste. Les affectations hors liste comptent comme **rang $N+1$**
-dans les statistiques et sont signalées dans l'interface.
+dans les statistiques. L'interface les signale par un bandeau d'avertissement qui **nomme les étudiants concernés**
+et leur groupe ; quand il n'y en a pas, elle confirme que tous sont placés dans un de leurs choix.
 
 ## 4. Fonctions de coût : quelle notion d'« équité » ?
 
@@ -187,8 +189,10 @@ comme à la section 6.
 
 ## 6. Algorithme complet (pseudo-code)
 
-La résolution est **lexicographique** : chaque étape fige la valeur optimale de la précédente, puis la suivante optimise
-à l'intérieur. Chaque étape est un programme linéaire en nombres entiers résolu **exactement**.
+La résolution est **lexicographique** (d'abord le moins possible d'affectations hors liste, ensuite le coût). Pour ne
+pas alourdir le cas habituel, elle se fait en deux phases : on résout d'abord le modèle **sans** options hors liste ; ce
+n'est que s'il est infaisable qu'on construit le modèle élargi et ses deux étapes. Chaque résolution est un programme
+linéaire en nombres entiers résolu **exactement**.
 
 ```text
 ALGORITHME Répartition
@@ -200,44 +204,45 @@ ENTRÉES   étudiants E, groupes G avec capacités C_g, nombre de blocs T,
 SORTIE    affectation[i][t] (groupe) et rang[i][t], ou un diagnostic d'infaisabilité
 
  1. POUR CHAQUE étudiant i
- 2.     L_i  <- choix valides de i, sans vide, inconnu ni doublon (rang d'origine conservé)
- 3.     options(i) <- { (k, g) dans L_i }
- 4.     SI i n'est pas dans Q
- 5.         options(i) <- options(i) U { (N+1, g) : g non listé par i }
- 6.     SI i est dans Q
- 7.         retirer de options(i) toute option de rang k > K
- 8.
- 9. SI un étudiant a moins de T options OU somme(C_g) < |E|
-10.     RETOURNER « Infaisable » avec le motif
-11.
-12. Construire les variables x[p,t] et les contraintes (1), (2), (3)
-13. borne_sup <- 1 pour toutes les variables ; extra <- liste vide
-14.
-15. // Étape A : recours hors liste aussi rare que possible
-16. U* <- optimum de  min  somme des x[p,t] sur les options hors liste
-17. SI aucune solution : RETOURNER « Infaisable » (garantie : diagnostic par groupe)
-18. SI U* = 0 : fixer borne_sup <- 0 pour toutes les options hors liste
-19. SINON      : ajouter à extra la contrainte  somme hors liste <= U*
-20.
-21. // Étape B : coût pondéré
-22. x* <- optimum de  min  somme de w_i * c(k_p) * x[p,t]  sous  extra et borne_sup
-23. SI aucune solution : RETOURNER « Infaisable »
-24.
-25. POUR CHAQUE (p,t) avec x*[p,t] = 1
-26.     affectation[i_p][t] <- g_p ;  rang[i_p][t] <- k_p
-27. statut <- « Optimal » si toutes les étapes ont été prouvées optimales,
-28.            sinon « Réalisable (limite de temps atteinte) »
-29. RETOURNER (affectation, rang, statut)
+ 2.     L_i <- choix valides de i, sans vide, inconnu ni doublon (rang d'origine conservé)
+ 3.     SI i est dans Q : listées(i) <- { (k, g) dans L_i : k <= K }
+ 4.     SINON           : listées(i) <- L_i
+ 5.                       hors(i)    <- { (N+1, g) : g non listé par i }
+ 6.
+ 7. SI somme(C_g) < |E| OU un étudiant a moins de T options (listées + hors)
+ 8.     RETOURNER « Infaisable » avec le motif
+ 9.
+10. // Phase 1 : choix listés seulement (modèle le plus petit)
+11. SI chaque étudiant a au moins T options listées
+12.     Construire x[p,t] et les contraintes (1), (2), (3) sur les options listées
+13.     x* <- optimum de  min  somme de w_i * c(k_p) * x[p,t]
+14.     SI une solution existe : ALLER À 24          // personne hors liste
+15.
+16. // Phase 2 : seulement si la phase 1 est infaisable
+17. Construire x[p,t] et les contraintes (1), (2), (3) sur les options listées ET hors liste
+18. // Étape A : recours hors liste aussi rare que possible
+19. U* <- optimum de  min  somme des x[p,t] sur les options hors liste
+20. SI aucune solution : RETOURNER « Infaisable » (garantie : diagnostic par groupe)
+21. // Étape B : coût pondéré, à nombre hors liste figé
+22. x* <- optimum de  min  somme de w_i * c(k_p) * x[p,t]  sous  somme hors liste <= U*
+23.
+24. POUR CHAQUE (p,t) avec x*[p,t] = 1
+25.     affectation[i_p][t] <- g_p ;  rang[i_p][t] <- k_p
+26. statut <- « Optimal » si toutes les résolutions ont été prouvées optimales,
+27.            sinon « Réalisable (limite de temps atteinte) »
+28. RETOURNER (affectation, rang, statut, liste des affectations hors liste)
 ```
 
 Détails :
 
 - Chaque étape appelle HiGHS avec `mip_rel_gap = 0` : elle ne s'arrête qu'une fois l'optimalité **prouvée** (ou à la limite
   de temps, partagée entre les étapes).
-- Lorsque $U^\star=0$ (cas habituel), l'étape A ne fait que confirmer qu'aucun recours hors liste n'est nécessaire et le
-  résultat est celui du modèle d'origine.
-- Si l'étape A atteint la limite de temps sans preuve d'optimalité, la borne $U\le$ valeur trouvée reste valide mais
-  moins serrée ; le statut final l'indique.
+- **Pourquoi deux phases.** Si la phase 1 a une solution, alors $U^\star=0$ et son optimum est exactement celui que
+  donneraient les étapes A puis B : le résultat est identique, mais on évite de résoudre deux fois un modèle jusqu'à
+  $G/N$ fois plus grand. La phase 2 n'est payée que dans le cas rare où elle est nécessaire.
+- Si une résolution atteint la limite de temps sans aucune solution, le calcul s'arrête avec le statut « Aucune
+  solution » et invite à augmenter la limite. Si l'étape A s'arrête sans preuve d'optimalité, la borne
+  $U\le$ valeur trouvée reste valide mais moins serrée ; le statut final l'indique.
 
 ## 7. Comment le problème est résolu
 
@@ -248,10 +253,10 @@ une **limite de temps** (120 s par défaut, réglable de 5 à 3 600 s).
 **Pourquoi c'est rapide.** Pour un seul bloc, le problème est un classique **problème d'affectation / de transport** :
 sa matrice de contraintes est « totalement unimodulaire », donc la relaxation linéaire (variables libres entre $0$ et $1$)
 a déjà une solution entière. Pour plusieurs blocs, le couplage de la contrainte (2) peut exiger un peu de recherche
-(*branch and bound*). Les options hors liste augmentent le nombre de variables (jusqu'à $E\times G\times T$). Mesures
-indicatives sur une machine de bureau : $251$ étudiants $\times$ $1$ bloc en moins d'une seconde ; $400$ étudiants
-$\times$ $4$ blocs en quelques secondes quand les capacités sont larges, mais jusqu'à une minute environ quand elles sont
-très serrées (presque autant d'étudiants que de places).
+(*branch and bound*). Mesures indicatives sur une machine de bureau, quand tout le monde peut être placé dans ses
+choix : $251$ étudiants $\times$ $1$ bloc et $400$ étudiants $\times$ $4$ blocs en bien moins d'une seconde ; quelques
+secondes quand les capacités sont très serrées (presque autant d'étudiants que de places). Le modèle élargi aux
+options hors liste a jusqu'à $E\times G\times T$ variables et peut être nettement plus long.
 
 ### Contrôles avant résolution (échec rapide)
 

@@ -157,9 +157,11 @@ class RunPage(Page):
         s = stats.compute(out)
         k = s["kpi"]
         status = "solution optimale" if r.status == "Optimal" else r.status
-        self.result_banner.set(f"✅ <b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s."
-                               + (f"<br>⚠ {k['n_off_list']} affectation(s) hors des préférences (inévitable)."
-                                  if k["n_off_list"] else ""), "ok" if not k["n_off_list"] else "warn")
+        head = f"<b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s."
+        if r.off_list:
+            self.result_banner.set("⚠ " + head + "<br>" + self.off_list_text(out), "warn")
+        else:
+            self.result_banner.set("✅ " + head + "<br>Tous les étudiants sont placés dans un de leurs choix.", "ok")
         while self.kpis.count():
             it = self.kpis.takeAt(0)
             if it.widget():
@@ -177,6 +179,19 @@ class RunPage(Page):
             self.kpis.addWidget(v, row, col)
             self.kpis.addWidget(h, row + 1, col)
         self.kpi_card.setVisible(True)
+
+    @staticmethod
+    def off_list_text(run, limit: int = 8) -> str:
+        """Explication des affectations hors préférences, avec les étudiants concernés."""
+        cfg, r = run.cfg, run.result
+        who = [f"{run.students[i].id} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
+               f"{cfg.group_names[r.assignment[i][t]]})" for i, t in r.off_list]
+        more = f" … et {len(who) - limit} autre(s)" if len(who) > limit else ""
+        return (f"<b>{len(who)} affectation(s) hors des préférences.</b> Aucune répartition ne permettait de placer "
+                f"tout le monde dans ses choix ; ce nombre est le minimum possible. Étudiants concernés : "
+                + ", ".join(who[:limit]) + more + f".<br>Dans l'Excel, ces affectations ont le rang "
+                f"{cfg.n_prefs + 1}. Le groupe a été choisi sans préférence de l'étudiant : vous pouvez le "
+                f"recontacter, ou augmenter des capacités et relancer.")
 
     # ------------------------------------------------------------------------ enregistrements
     def _stamp(self) -> str:

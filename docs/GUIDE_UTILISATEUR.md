@@ -190,8 +190,9 @@ La page rappelle la configuration (étudiants, groupes, blocs, préférences, fo
 
 **Groupe hors des préférences.** Si les choix d'un étudiant ne peuvent pas tous être satisfaits (groupes pleins), il est
 placé **en dernier recours** dans un groupe qu'il n'a pas listé (rang N+1). Le nombre de ces affectations est **réduit au
-minimum** et un avertissement l'indique avec leur nombre. Ce groupe est choisi sans préférence de l'étudiant : vous pouvez le
-recontacter.
+minimum**. Un bandeau orange l'indique alors, avec **le nom des étudiants concernés et leur groupe** ; sinon un bandeau vert
+confirme que tous les étudiants sont placés dans un de leurs choix. Ce groupe est choisi sans préférence de l'étudiant :
+vous pouvez le recontacter, ou augmenter des capacités et relancer.
 
 ### Les trois téléchargements
 

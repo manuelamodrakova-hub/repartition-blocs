@@ -53,3 +53,34 @@ def test_guaranteed_student_never_off_list():
     prefs = [["A"], ["A"], ["A"]]
     res = solve(G, [1, 1, 1, 1], 1, prefs, guaranteed=[0], guarantee_rank=1)
     assert res.ok and res.rank[0][0] == 1
+
+
+def test_listed_only_model_is_used_when_everyone_fits():
+    # 3 étudiants x 2 choix listés = 6 variables : les groupes hors liste ne sont pas ajoutés
+    prefs = [["A", "B"], ["B", "A"], ["C", "D"]]
+    res = solve(G, [2, 2, 2, 2], 1, prefs)
+    assert res.ok and res.n_variables == 6 and res.off_list == []
+    assert res.stages == ["Tous les étudiants placés dans leurs choix"]
+
+
+def test_off_list_model_only_when_needed_and_lists_who():
+    logs = []
+    prefs = [["A"], ["A"], ["B"]]
+    res = solve(G, [1, 1, 1, 1], 1, prefs, log=logs.append)
+    assert res.ok and res.n_variables == 3 * 4            # modèle élargi : tous les groupes
+    assert len(res.off_list) == res.n_off_list == 1
+    (i, t), = res.off_list
+    assert i in (0, 1) and t == 0 and res.rank[i][t] == 2 and res.assignment[i][t] in (2, 3)
+    assert any("hors liste" in l for l in logs)
+
+
+def test_same_optimum_with_and_without_off_list_options():
+    # quand tout le monde tient dans ses choix, le coût est celui du modèle « choix listés »
+    import random
+    groups = [f"G{i}" for i in range(6)]
+    rnd = random.Random(3)
+    prefs = [rnd.sample(groups, 3) for _ in range(40)]
+    res = solve(groups, [8] * 6, 2, prefs, cost_function="Rang")
+    assert res.ok and res.status == "Optimal" and res.n_off_list == 0
+    assert res.objective == sum(sum(r) for r in res.rank)
+

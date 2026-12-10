@@ -30,7 +30,7 @@ Parcours : Configuration (General / Personalisation) → Générer formulaire (G
 
 Sur les vraies données du projet (251 étudiants, 12 groupes, 1 bloc, 8 préférences) le solveur trouve
 exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 400 étudiants × 4 blocs se résolvent en
-quelques secondes (jusqu'à une minute environ si les capacités sont très serrées).
+moins d'une seconde (quelques secondes si les capacités sont très serrées).
 
 ## État d'avancement
 

@@ -40,7 +40,7 @@ class StepBar(QFrame):
 
 
 class Banner(QLabel):
-    """Bandeau d'information (kind : ok | bad | info)."""
+    """Bandeau d'information (kind : ok | warn | bad | info)."""
 
     def __init__(self, text: str = "", kind: str = "info"):
         super().__init__()
@@ -49,7 +49,7 @@ class Banner(QLabel):
         self.set(text, kind)
 
     def set(self, text: str, kind: str = "info") -> None:
-        self.setObjectName({"ok": "bannerOk", "bad": "bannerBad"}.get(kind, "bannerInfo"))
+        self.setObjectName({"ok": "bannerOk", "warn": "bannerWarn", "bad": "bannerBad"}.get(kind, "bannerInfo"))
         self.style().unpolish(self)
         self.style().polish(self)
         self.setText(text)
