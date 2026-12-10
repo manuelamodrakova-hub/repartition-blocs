@@ -52,7 +52,7 @@ Résolution par étapes successives (voir [ALGORITHME.md](docs/ALGORITHME.md)) :
 
 C'est le modèle du classeur Excel d'origine ; sur les données réelles du projet (251 étudiants, 12 groupes,
 1 bloc, 8 préférences) il retrouve exactement l'optimum du classeur. 400 étudiants × 4 blocs se résolvent en
-quelques secondes (jusqu'à une minute environ si les capacités sont très serrées). Plusieurs répartitions peuvent partager le même coût optimal.
+moins d'une seconde (quelques secondes si les capacités sont très serrées). Plusieurs répartitions peuvent partager le même coût optimal.
 
 ## Installation pour développer
 

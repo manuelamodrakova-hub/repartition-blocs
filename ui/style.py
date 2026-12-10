@@ -37,6 +37,7 @@ QTabBar::tab {{ padding: 8px 20px; background: #e9edf3; border: 1px solid {BORDE
     border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }}
 QTabBar::tab:selected {{ background: white; color: {BLUE}; font-weight: 600; }}
 QLabel#bannerOk {{ background: #e8f6ea; border: 1px solid #a9d9b0; border-radius: 6px; padding: 10px; color: #14532d; }}
+QLabel#bannerWarn {{ background: #fff6e0; border: 1px solid #f0cf82; border-radius: 6px; padding: 10px; color: #6b4a00; }}
 QLabel#bannerBad {{ background: #fdeceb; border: 1px solid #f2b8b5; border-radius: 6px; padding: 10px; color: #7f1d1d; }}
 QLabel#bannerInfo {{ background: #eaf1fb; border: 1px solid #b6d5f8; border-radius: 6px; padding: 10px; color: #0e3d7e; }}
 QLabel#dropzone {{ background: white; border: 2px dashed #9dc8f7; border-radius: 10px; padding: 28px; color: {TEXT2}; }}

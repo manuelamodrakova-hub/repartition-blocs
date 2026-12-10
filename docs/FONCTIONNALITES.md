@@ -114,16 +114,16 @@ feuille « Groupes autorisés » (nom + capacité).
   reste réactive, barre de progression indéterminée).
 - Prétraitements : nettoyage des préférences (vides, inconnues, doublons ignorés avec conservation du rang
   d'origine) ; contrôles de faisabilité immédiats.
-- **Résolution par étapes** (lexicographique, voir [ALGORITHME.md §6](ALGORITHME.md), avec pseudo-code) :
-  (A) minimiser le nombre d'affectations **hors préférences** (rang $N+1$, dernier recours toujours possible) ; (B) minimiser le
-  coût pondéré.
+- **Résolution en deux phases** (voir [ALGORITHME.md §6](ALGORITHME.md), avec pseudo-code) : d'abord le modèle « choix
+  listés seulement » ; s'il est infaisable, et seulement alors, le modèle élargi aux groupes **hors préférences**
+  (rang $N+1$) : (A) minimiser leur nombre, (B) minimiser le coût pondéré.
 - Résultat (`SolveResult`) : statut, objectif, borne, écart (*gap*), durée, nombre de variables/contraintes,
   `assignment[étudiant][bloc]` (indice du groupe) et `rank[étudiant][bloc]` (rang du choix obtenu ; $N+1$ = hors
-  préférences), `n_off_list`, `worst_rank`, `stages`.
+  préférences), `n_off_list`, `off_list` (étudiant, bloc), `worst_rank`, `stages`.
 - **Journal d'exécution** horodaté (taille du modèle, statut, objectif, durée, nombre de prioritaires) et
   **description de l'environnement** (versions de Python, numpy, scipy, pandas, du solveur, plateforme).
-- Performances indicatives : 251 étudiants × 1 bloc en moins d'une seconde ; 400 étudiants × 4 blocs en quelques
-  secondes, jusqu'à une minute environ si les capacités sont très serrées.
+- Performances indicatives (tout le monde placé dans ses choix) : 251 étudiants × 1 bloc et 400 étudiants × 4 blocs
+  en moins d'une seconde ; quelques secondes si les capacités sont très serrées.
 
 ### 2.6 Statistiques (`repartition/stats.py`)
 
