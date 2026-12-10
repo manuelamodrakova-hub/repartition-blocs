@@ -277,11 +277,6 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
                 f"Capacité totale insuffisante : {cap} places par bloc pour {len(res.students)} étudiants "
                 f"(chaque étudiant doit avoir une place à chaque bloc). Corrigez les capacités dans l'étape "
                 f"« Configuration ».")))
-        few = [s.id for s in res.students if len({p for p in s.prefs if p}) < cfg.n_blocs]
-        if few:
-            res.issues.append(Issue("Erreur", None, "", (
-                f"{len(few)} étudiant(s) ont moins de {cfg.n_blocs} choix valides distincts "
-                f"(ex. {', '.join(few[:3])}).")))
     return res
 
 

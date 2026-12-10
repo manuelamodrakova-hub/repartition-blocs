@@ -50,7 +50,7 @@ class RunData:
                              "groupe": self.cfg.group_names[g], "rang": self.result.rank[i][t],
                              **{f"info_{k}": v for k, v in s.info.items()}})
         df = pd.DataFrame(rows)
-        df["score"] = np.where(N > 1, 100.0 * (N - df["rang"]) / max(N - 1, 1), 100.0)
+        df["score"] = np.clip(np.where(N > 1, 100.0 * (N - df["rang"]) / max(N - 1, 1), 100.0), 0.0, 100.0)
         return df
 
     def student_table(self) -> pd.DataFrame:
@@ -83,9 +83,14 @@ def run(cfg: Config, students: list[Student], priorities: Priorities, source_fil
         _log(f"{len(priorities.weights)} étudiant(s) prioritaire(s) (poids moyen "
              f"{np.mean(list(priorities.weights.values())):.2f}).")
     weights = [float(priorities.weights.get(s.id, 1.0)) for s in students]
+    guaranteed = [i for i, s in enumerate(students) if s.id in priorities.weights]
+    if priorities.guarantee_rank and guaranteed:
+        _log(f"Garantie : rang <= {priorities.guarantee_rank} pour les {len(guaranteed)} prioritaire(s).")
     t0 = time.time()
     res = solver.solve(cfg.group_names, cfg.capacities, cfg.n_blocs, [s.prefs for s in students],
-                       weights, cfg.cost_function, cfg.time_limit, log=_log)
+                       weights, cfg.cost_function, cfg.time_limit, log=_log,
+                       guaranteed=guaranteed,
+                       guarantee_rank=priorities.guarantee_rank)
     if not res.ok:
         _log(f"ÉCHEC — {res.status} : {res.message}")
     else:

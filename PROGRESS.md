@@ -29,8 +29,8 @@ Parcours : Configuration (General / Personalisation) → Générer formulaire (G
 ## Validation de référence
 
 Sur les vraies données du projet (251 étudiants, 12 groupes, 1 bloc, 8 préférences) le solveur trouve
-exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 400 étudiants × 4 blocs
-se résolvent en moins d'une seconde.
+exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 400 étudiants × 4 blocs se résolvent en
+quelques secondes (jusqu'à une minute environ si les capacités sont très serrées).
 
 ## État d'avancement
 
@@ -73,3 +73,4 @@ Version 0.1 complète (Windows testé ; macOS préparé mais non testé). Pistes
 - Thème clair forcé (`setColorScheme(Light)`) : sinon le mode sombre de Windows rend les barres de défilement noires.
 - Fichiers de départ hors dépôt : classeur Excel `repartition-de-groupes.xlsx` et macro `Repartition.bas`
   (un dossier au-dessus) ; l'application reprend le même modèle.
+- 2026-12-10 : solveur v1.1 — groupe hors préférences toujours possible (dernier recours, nombre minimisé, rang N+1 ; pas d'option), rang garanti des prioritaires (contrainte dure, diagnostic si infaisable). Résolution par étapes (A hors liste, B coût). Minimax essayé puis retiré (trop lent à 400 étudiants × 4 blocs). Options exposées dans l'interface et l'archive de reproductibilité. Documentation réécrite en LaTeX avec pseudo-code (ALGORITHME.md). 86 tests.

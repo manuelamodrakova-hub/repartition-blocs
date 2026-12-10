@@ -91,9 +91,6 @@ class Config:
         if self.n_prefs > len(self.groups):
             errs.append(f"Le nombre de préférences ({self.n_prefs}) ne peut pas dépasser le nombre de "
                         f"groupes ({len(self.groups)}).")
-        if self.n_blocs > self.n_prefs:
-            errs.append(f"Le nombre de blocs ({self.n_blocs}) ne peut pas dépasser le nombre de "
-                        f"préférences ({self.n_prefs}) : chaque étudiant suit un groupe différent à chaque bloc.")
         if self.n_blocs > len(self.groups):
             errs.append("Il faut au moins autant de groupes que de blocs.")
         for t in range(self.n_blocs):
@@ -131,10 +128,28 @@ class Priorities:
     """Étudiants prioritaires : identifiant -> poids (le coût de leurs choix est multiplié par ce poids)."""
     default_weight: float = DEFAULT_PRIORITY_WEIGHT
     weights: dict[str, float] = field(default_factory=dict)      # vide par défaut
+    # Garantie (contrainte dure) : chaque prioritaire obtient, à chaque bloc, un choix de rang <= guarantee_rank.
+    # 0 = pas de garantie (simple pondération).
+    guarantee_rank: int = 0
+
+    def validate(self, cfg: "Config") -> list[str]:
+        errs = []
+        if self.guarantee_rank < 0:
+            errs.append("Le rang garanti ne peut pas être négatif.")
+        elif self.guarantee_rank:
+            if self.guarantee_rank > cfg.n_prefs:
+                errs.append(f"Le rang garanti ({self.guarantee_rank}) dépasse le nombre de préférences "
+                            f"({cfg.n_prefs}).")
+            if self.guarantee_rank < cfg.n_blocs:
+                errs.append(f"Le rang garanti ({self.guarantee_rank}) doit être au moins égal au nombre de "
+                            f"blocs ({cfg.n_blocs}) : un groupe différent est suivi à chaque bloc.")
+        return errs
 
     def to_dict(self) -> dict:
-        return {"default_weight": self.default_weight, "weights": self.weights}
+        return {"default_weight": self.default_weight, "weights": self.weights,
+                "guarantee_rank": self.guarantee_rank}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Priorities":
-        return cls(float(d.get("default_weight", DEFAULT_PRIORITY_WEIGHT)), dict(d.get("weights", {})))
+        return cls(float(d.get("default_weight", DEFAULT_PRIORITY_WEIGHT)), dict(d.get("weights", {})),
+                   int(d.get("guarantee_rank", 0)))

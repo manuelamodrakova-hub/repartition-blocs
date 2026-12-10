@@ -44,8 +44,11 @@ with open(ROOT / "input" / "preferences_normalisees.csv", encoding="utf-8", newl
         prefs.append([row[f"choix_{k}"] for k in range(1, n_prefs + 1)])
 weights = [float(cfg["priorities"]["weights"].get(i, 1.0)) for i in ids]
 
+guaranteed = [k for k, i in enumerate(ids) if i in cfg["priorities"]["weights"]]
 res = solver.solve(groups, caps, cfg["config"]["n_blocs"], prefs, weights,
-                   cfg["config"]["cost_function"], cfg["config"]["time_limit"], log=print)
+                   cfg["config"]["cost_function"], cfg["config"]["time_limit"], log=print,
+                   guaranteed=guaranteed,
+                   guarantee_rank=cfg["priorities"].get("guarantee_rank", 0))
 expected = cfg["result"]["objective"]
 print(f"Objectif recalculé : {res.objective}   |   objectif d'origine : {expected}")
 if not res.ok:

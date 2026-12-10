@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QSpinBox, QDialogButtonBox, QDoubleSpinBox, QHBoxLayout,
                                QHeaderView, QLabel, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
 
@@ -32,6 +32,17 @@ class PrioritiesPage(Page):
         row.addWidget(apply_all)
         row.addStretch()
         lay.addLayout(row)
+        rowg = QHBoxLayout()
+        rowg.addWidget(QLabel("Garantir aux prioritaires un choix de rang ≤"))
+        self.guarantee = QSpinBox()
+        self.guarantee.setRange(0, 20)
+        self.guarantee.setSpecialValueText("aucune garantie")
+        self.guarantee.setToolTip("0 = simple pondération. Sinon contrainte stricte : chaque prioritaire obtient "
+                                  "un choix de rang ≤ cette valeur (1 = premier choix). Si c'est impossible, "
+                                  "le calcul le signale au lieu de l'ignorer.")
+        rowg.addWidget(self.guarantee)
+        rowg.addStretch()
+        lay.addLayout(rowg)
         row2 = QHBoxLayout()
         self.search = QComboBox()
         self.search.setEditable(True)
@@ -84,6 +95,7 @@ class PrioritiesPage(Page):
         self.search.addItems(ids)
         self.search.setCurrentIndex(-1)
         self.weight.setValue(self.state.priorities.default_weight)
+        self.guarantee.setValue(self.state.priorities.guarantee_rank)
         known = set(ids)
         current = {k: v for k, v in self.state.priorities.weights.items() if k in known}   # ignore les inconnus
         self._fill(current)
@@ -177,4 +189,5 @@ class PrioritiesPage(Page):
             self.table.cellWidget(r, 1).setValue(self.weight.value())
 
     def leave(self):
-        self.state.priorities = Priorities(default_weight=float(self.weight.value()), weights=self.current())
+        self.state.priorities = Priorities(default_weight=float(self.weight.value()), weights=self.current(),
+                                      guarantee_rank=int(self.guarantee.value()))

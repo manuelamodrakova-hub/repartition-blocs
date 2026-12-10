@@ -78,15 +78,21 @@ def test_infeasible_capacity():
     assert "Capacité totale" in res.message
 
 
-def test_infeasible_too_few_valid_choices():
-    res = solve(GROUPS, [9] * 6, 3, [["G0", "G0", "G1"]])
-    assert not res.ok and "moins de 3" in res.message
+def test_infeasible_fewer_groups_than_blocs():
+    res = solve(["G0", "G1"], [9, 9], 3, [["G0", "G1"]])
+    assert not res.ok and "groupes distincts" in res.message
+
+
+def test_few_valid_choices_complemented_off_list():
+    # un seul choix valide (G0) mais 3 blocs : deux groupes hors liste sont ajoutés
+    res = solve(GROUPS, [9] * 6, 3, [["G0", "G0", "G0"]])
+    assert res.ok and res.n_off_list == 2 and sorted(res.rank[0]) == [1, 4, 4]
 
 
 def test_infeasible_by_preferences():
-    # 4 étudiants ne veulent que G0 (capacité 2) -> impossible
+    # 4 étudiants ne veulent que G0 (capacité 2) : deux d'entre eux sont placés hors liste
     res = solve(GROUPS, [2, 5, 5, 5, 5, 5], 1, [["G0"]] * 4)
-    assert not res.ok and res.status == "Infaisable"
+    assert res.ok and res.n_off_list == 2
 
 
 def test_squared_cost_spreads_dissatisfaction():

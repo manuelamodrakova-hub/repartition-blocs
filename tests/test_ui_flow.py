@@ -62,8 +62,8 @@ def test_config_page_defaults_and_blocking(win):
     p = win.pages["config"]
     assert p.next_btn.isEnabled() and not p.errors.isVisible()
     p.btn_multi.setChecked(True)
-    p.spin_blocs.setValue(9)                       # plus de blocs que de préférences
-    assert not p.next_btn.isEnabled() and p.errors.isVisible()
+    p.spin_blocs.setValue(9)                       # plus de blocs que de préférences : permis (hors liste)
+    assert p.next_btn.isEnabled()
     p.spin_blocs.setValue(2)
     assert p.next_btn.isEnabled()
     assert len(p._bloc_widgets) == 2               # les lignes de blocs suivent le nombre de blocs

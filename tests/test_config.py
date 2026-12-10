@@ -14,8 +14,10 @@ def test_valid():
     assert good().validate() == []
 
 
-def test_blocs_cannot_exceed_prefs():
-    c = good(); c.n_blocs = 4
+def test_blocs_may_exceed_prefs_but_not_groups():
+    c = good(); c.n_blocs = 4          # 3 préférences : permis (groupe hors liste en dernier recours)
+    assert not any("blocs" in e for e in c.validate())
+    c.n_blocs = len(c.groups) + 1
     assert any("blocs" in e for e in c.validate())
 
 
@@ -57,3 +59,14 @@ def test_priorities_default_empty_weight_3():
     p = Priorities()
     assert p.weights == {} and p.default_weight == 3.0
     assert Priorities.from_dict(p.to_dict()).default_weight == 3.0
+
+
+def test_priorities_guarantee_validation_and_roundtrip():
+    from repartition.config import Config, Group, Priorities
+    cfg = Config(n_blocs=2, n_prefs=4, groups=[Group(f"G{i}", 5) for i in range(4)])
+    assert Priorities(guarantee_rank=1).validate(cfg)           # < nombre de blocs
+    assert Priorities(guarantee_rank=5).validate(cfg)           # > préférences
+    p = Priorities(weights={"a": 3.0}, guarantee_rank=2)
+    assert p.validate(cfg) == []
+    assert Priorities.from_dict(p.to_dict()).guarantee_rank == 2
+    assert Priorities.from_dict({"weights": {}}).guarantee_rank == 0     # anciennes archives

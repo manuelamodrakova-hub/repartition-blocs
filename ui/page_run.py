@@ -108,12 +108,18 @@ class RunPage(Page):
             f"{c.n_blocs} bloc(s) :{dates}<br>"
             f"{len(st.priorities.weights)} étudiant(s) prioritaire(s)"
             + (f" (poids moyen {sum(st.priorities.weights.values()) / len(st.priorities.weights):.2f})"
-               if st.priorities.weights else ""))
+               if st.priorities.weights else "")
+            + (f"<br>Garantie : rang ≤ {st.priorities.guarantee_rank} pour les prioritaires"
+               if st.priorities.guarantee_rank and st.priorities.weights else ""))
         self.run_btn.setEnabled(n > 0)
 
     def start(self):
         st = self.state
         if not (st.validation and st.validation.ok):
+            return
+        errs = st.priorities.validate(st.cfg) if st.priorities.weights else []
+        if errs:
+            self.result_banner.set("❌ <b>Priorités invalides</b><br>" + "<br>".join(errs), "bad")
             return
         self.logbox.clear()
         self.result_banner.set("", "ok")
@@ -151,7 +157,9 @@ class RunPage(Page):
         s = stats.compute(out)
         k = s["kpi"]
         status = "solution optimale" if r.status == "Optimal" else r.status
-        self.result_banner.set(f"✅ <b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s.", "ok")
+        self.result_banner.set(f"✅ <b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s."
+                               + (f"<br>⚠ {k['n_off_list']} affectation(s) hors des préférences (inévitable)."
+                                  if k["n_off_list"] else ""), "ok" if not k["n_off_list"] else "warn")
         while self.kpis.count():
             it = self.kpis.takeAt(0)
             if it.widget():

@@ -20,7 +20,8 @@ def compute(run: RunData) -> dict:
 
     top3 = min(3, N)
     top5 = min(5, N)
-    rank_counts = [int((lt["rang"] == k).sum()) for k in range(1, N + 1)]
+    Nd = N + 1 if (lt["rang"] > N).any() else N      # le rang N+1 = « hors liste » (si présent)
+    rank_counts = [int((lt["rang"] == k).sum()) for k in range(1, Nd + 1)]
     kpi = {
         "n_students": run.n, "n_blocs": T, "n_assignments": n_assign,
         "mean_rank": float(lt["rang"].mean()), "worst_rank": int(lt["rang"].max()),
@@ -31,13 +32,14 @@ def compute(run: RunData) -> dict:
         "objective": run.result.objective, "runtime": run.result.runtime,
         "status": run.result.status, "gap": run.result.gap,
         "n_priority": len(run.priorities.weights),
+        "n_off_list": int((lt["rang"] > N).sum()),
     }
 
     # --- distribution des rangs : tous / prioritaires / autres -----------------------------------
-    dist = pd.DataFrame({"rang": range(1, N + 1), "tous": rank_counts})
+    dist = pd.DataFrame({"rang": range(1, Nd + 1), "tous": rank_counts})
     for label, flag in (("prioritaires", True), ("autres", False)):
         sub = lt[lt["prioritaire"] == flag]
-        dist[label] = [int((sub["rang"] == k).sum()) for k in range(1, N + 1)]
+        dist[label] = [int((sub["rang"] == k).sum()) for k in range(1, Nd + 1)]
     prio = {}
     for label, flag in (("Prioritaires", True), ("Autres étudiants", False)):
         sub = lt[lt["prioritaire"] == flag]
