@@ -1,16 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Construction : .venv\Scripts\pyinstaller RepartitionBlocs.spec --noconfirm
+# Construction : uv run pyinstaller RepartitionBlocs.spec --noconfirm --clean  (faite par GitHub Actions)
 # Résultat      : dist\RepartitionBlocs\RepartitionBlocs.exe (dossier à copier tel quel)
-import os
 import sys
 from PyInstaller.utils.hooks import collect_submodules
-
-# Python Anaconda (ou un venv créé à partir de lui) range les DLL dont dépendent _ctypes, _ssl, _sqlite3...
-# dans <base>\Library\bin. Ce dossier n'est sur le PATH que dans une invite Anaconda : sans lui le paquet
-# se construit sans erreur mais ne démarre pas (« DLL load failed while importing _ctypes »).
-_conda_bin = os.path.join(sys.base_prefix, "Library", "bin")
-if os.path.isdir(_conda_bin):
-    os.environ["PATH"] = _conda_bin + os.pathsep + os.environ.get("PATH", "")
 
 hidden = collect_submodules("highspy") + [
     "matplotlib.backends.backend_pdf", "openpyxl.cell._writer",

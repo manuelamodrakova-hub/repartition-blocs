@@ -56,44 +56,39 @@ moins d'une seconde (quelques secondes si les capacités sont très serrées). P
 
 ## Installation pour développer
 
-```powershell
-python -m venv .venv
-.venv\Scripts\pip install -r requirements-dev.txt
-.venv\Scripts\python -m pytest          # tests (hors écran, données synthétiques)
-.venv\Scripts\python app.py             # lance l'application
-```
-
-`requirements.lock.txt` contient la liste complète des versions utilisées. PySide6 est épinglé à **6.8.3**
-(la 6.12.1 ne se charge pas sur la machine de développement).
-
-## Construire l'application Windows
+Le projet utilise [uv](https://docs.astral.sh/uv/), qui installe lui-même la bonne version de Python (3.12) et
+exactement les dépendances de `uv.lock`. Aucun autre Python (ni Anaconda) n'est nécessaire.
 
 ```powershell
-.\build_exe.bat
+winget install astral-sh.uv            # une seule fois (macOS : brew install uv)
+uv sync                                # crée .venv avec Python 3.12 et les dépendances figées
+uv run pytest                          # tests (hors écran, données synthétiques)
+uv run python app.py                   # lance l'application
 ```
 
-Résultat : `dist\RepartitionBlocs\RepartitionBlocs.exe` (copier tout le dossier ; aucune installation ni droit
-administrateur). Contrôle du paquet sans interface :
+Les dépendances sont déclarées dans `pyproject.toml` ; après toute modification, `uv lock` met à jour `uv.lock`
+(à versionner). PySide6 est épinglé à **6.8.3**.
 
-```powershell
-dist\RepartitionBlocs\RepartitionBlocs.exe --selftest=resultat.txt
-```
+## Construire et publier l'application
 
+Les paquets sont construits **par GitHub Actions** (`.github/workflows/build.yml`), jamais sur un poste de travail :
+l'environnement est neuf et identique à chaque fois. À chaque push sur `main` et à chaque pull request, le
+workflow lance les tests, construit les paquets Windows et macOS (Apple Silicon), exécute l'auto-test de chaque
+paquet et les dépose comme artefacts (onglet *Actions* du dépôt).
+
+Pour publier une version :
+
+1. mettre à jour `__version__` dans `repartition/__init__.py` et `version` dans `pyproject.toml` ;
+2. créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0` ;
+3. le workflow crée la *Release* GitHub correspondante avec `RepartitionBlocs-windows.zip` et
+   `RepartitionBlocs-macos-arm64.zip`.
+
+Windows : décompresser le dossier et lancer `RepartitionBlocs.exe` (aucune installation ni droit administrateur).
+Contrôle d'un paquet sans interface : `RepartitionBlocs.exe --selftest=resultat.txt`.
 L'exécutable n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier lancement.
 
-## Distribution macOS
-
-Une application Mac (`.app`) ne peut **pas** être construite depuis Windows : il faut un Mac ou un
-« runner » macOS. Deux possibilités :
-
-1. **Sur un Mac** (Python 3.12 installé) :
-   ```bash
-   python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-   ./build_mac.sh            # produit dist/RepartitionBlocs.app et lance l'auto-test
-   ```
-2. **Automatiquement avec GitHub Actions** : `.github/workflows/build.yml` construit et teste les paquets
-   Windows et macOS (Apple Silicon) à chaque push sur `main`, et les met à disposition comme artefacts
-   (onglet *Actions*) ; un tag `vX.Y.Z` les attache à une Release. Nécessite que le dépôt soit sur GitHub.
+Pour essayer une construction en local (facultatif) : `uv run pyinstaller RepartitionBlocs.spec --noconfirm --clean`.
+Une application Mac (`.app`) ne peut pas être construite depuis Windows.
 
 Premier lancement sur Mac : l'application n'est ni signée ni « notarisée » par Apple, donc Gatekeeper la
 bloque. Faire **clic droit sur l'application > Ouvrir > Ouvrir**, ou, dans le Terminal :

@@ -219,12 +219,13 @@ Flux de données : `validation.validate()` → `list[Student]` → `pipeline.run
 `RunData` → `stats.compute()` / `build_excel()` / `build_pdf()` / `build_zip()`.
 
 **Dépendances** : PySide6 6.8.3 (épinglé), numpy, highspy (solveur HiGHS), pandas, openpyxl, matplotlib. Versions exactes dans
-`requirements.lock.txt`. Paquet Windows : PyInstaller (`RepartitionBlocs.spec`, `build_exe.bat`), ~175 Mo ; macOS :
-`build_mac.sh` et workflow GitHub Actions `.github/workflows/build.yml`.
+`uv.lock` (Python 3.12 et dépendances installés par `uv sync`). Paquets Windows (~175 Mo) et macOS : PyInstaller
+(`RepartitionBlocs.spec`), construits et testés par le workflow GitHub Actions `.github/workflows/build.yml` ;
+un tag `vX.Y.Z` crée une Release.
 
 **Qualité** : 86 tests pytest (85 passés, 1 ignoré lors de la dernière exécution) sur données synthétiques :
 configuration, solveur (dont hors liste, garantie), validation, pipeline/statistiques, exports (Excel, PDF, ZIP), générateur de formulaire,
-parcours de l'interface hors écran. Lancer : `.venv\Scripts\python -m pytest`.
+parcours de l'interface hors écran. Lancer : `uv run pytest`.
 
 ## 5. Confidentialité
 
