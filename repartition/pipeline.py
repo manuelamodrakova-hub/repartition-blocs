@@ -9,9 +9,10 @@ from functools import cached_property
 from typing import Callable
 from datetime import datetime
 
+from importlib.metadata import PackageNotFoundError, version
+
 import numpy as np
 import pandas as pd
-import scipy
 
 from . import solver
 from .config import Config, Priorities
@@ -72,9 +73,16 @@ class RunData:
         return g.reset_index()
 
 
+def _highspy_version() -> str:
+    try:
+        return version("highspy")
+    except PackageNotFoundError:               # paquet figé sans métadonnées
+        return "inconnue"
+
+
 def environment_info() -> dict:
     return {"python": sys.version.split()[0], "platform": platform.platform(),
-            "numpy": np.__version__, "scipy": scipy.__version__, "pandas": pd.__version__,
+            "numpy": np.__version__, "highspy": _highspy_version(), "pandas": pd.__version__,
             "solver_version": solver.SOLVER_VERSION}
 
 

@@ -121,7 +121,7 @@ feuille « Groupes autorisés » (nom + capacité).
   `assignment[étudiant][bloc]` (indice du groupe) et `rank[étudiant][bloc]` (rang du choix obtenu ; $N+1$ = hors
   préférences), `n_off_list`, `off_list` (étudiant, bloc), `worst_rank`, `stages`.
 - **Journal d'exécution** horodaté (taille du modèle, statut, objectif, durée, nombre de prioritaires) et
-  **description de l'environnement** (versions de Python, numpy, scipy, pandas, du solveur, plateforme).
+  **description de l'environnement** (versions de Python, numpy, highspy, pandas, du solveur, plateforme).
 - Performances indicatives (tout le monde placé dans ses choix) : 251 étudiants × 1 bloc et 400 étudiants × 4 blocs
   en moins d'une seconde ; quelques secondes si les capacités sont très serrées.
 
@@ -157,7 +157,7 @@ output/journal_execution.txt
 output/statistiques_et_resultats.pdf  (ajouté par l'interface)
 code/solver.py                        copie exacte du solveur
 code/reproduce.py                     relance le calcul et compare l'objectif
-code/requirements.txt                 numpy, scipy aux versions utilisées
+code/requirements.txt                 numpy, highspy aux versions utilisées
 README_REPRODUCTIBILITE.md
 checksums.sha256                      SHA-256 de chaque fichier
 ```
@@ -196,7 +196,7 @@ Autres composants : `main_window.py` (barre d'étapes, navigation), `state.py` (
 app.py                  point d'entrée (+ --selftest)
 repartition/            logique métier, sans dépendance à l'interface
   config.py             Config / Group / Priorities, validation, JSON
-  solver.py             modèle MILP (autonome : numpy + scipy)
+  solver.py             modèle MILP (autonome : numpy + highspy)
   validation.py         lecture + validation Excel/CSV, modèle Excel
   pipeline.py           orchestration, journal, RunData (vues « longue » et « par étudiant »)
   stats.py              statistiques
@@ -212,8 +212,8 @@ tests/                  pytest, données synthétiques
 Flux de données : `validation.validate()` → `list[Student]` → `pipeline.run(cfg, students, priorities)` →
 `RunData` → `stats.compute()` / `build_excel()` / `build_pdf()` / `build_zip()`.
 
-**Dépendances** : PySide6 6.8.3 (épinglé), numpy, scipy (HiGHS), pandas, openpyxl, matplotlib. Versions exactes dans
-`requirements.lock.txt`. Paquet Windows : PyInstaller (`RepartitionBlocs.spec`, `build_exe.bat`), ~265 Mo ; macOS :
+**Dépendances** : PySide6 6.8.3 (épinglé), numpy, highspy (solveur HiGHS), pandas, openpyxl, matplotlib. Versions exactes dans
+`requirements.lock.txt`. Paquet Windows : PyInstaller (`RepartitionBlocs.spec`, `build_exe.bat`), ~175 Mo ; macOS :
 `build_mac.sh` et workflow GitHub Actions `.github/workflows/build.yml`.
 
 **Qualité** : 86 tests pytest (85 passés, 1 ignoré lors de la dernière exécution) sur données synthétiques :
@@ -242,7 +242,7 @@ parcours de l'interface hors écran. Lancer : `.venv\Scripts\python -m pytest`.
 | `.xls` non lu | Enregistrer en `.xlsx`. |
 | macOS non testé sur machine réelle | Seul l'auto-test sans interface a tourné en intégration continue. |
 | Paquets non signés | SmartScreen (Windows) / Gatekeeper (macOS) avertissent au premier lancement. |
-| Paquet volumineux | ~265 Mo, dont scipy ~100 Mo (utilisé seulement pour le solveur HiGHS), PySide6 ~45 Mo, numpy ~45 Mo, pandas ~20 Mo, matplotlib et PIL ~25 Mo. |
+| Paquet volumineux | ~175 Mo, dont PySide6 ~45 Mo, numpy ~45 Mo, matplotlib et PIL ~25 Mo, pandas ~20 Mo, highspy ~10 Mo. |
 
 Pistes : reproductibilité exacte de l'affectation (départage déterministe, ordre canonique, vérification dans
 `reproduce.py`), contraintes Imposé/Interdit, lecture des remarques, effectifs minimaux, garantie « au mieux » des

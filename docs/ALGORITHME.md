@@ -2,7 +2,7 @@
 
 Ce document explique **ce que calcule** l'application, **pourquoi** le résultat est optimal et **comment** régler le
 modèle. Il se lit sans avoir ouvert l'application ni le code. Le code correspondant est `repartition/solver.py`
-(un seul fichier, dépendances : `numpy` et `scipy`).
+(un seul fichier, dépendances : `numpy` et `highspy`).
 
 Les formules sont écrites en LaTeX (`$…$` et `$$…$$`), affichées par GitHub, VS Code, Typora, etc.
 
@@ -247,14 +247,14 @@ Détails :
 ## 7. Comment le problème est résolu
 
 Chaque étape est un **programme linéaire en nombres entiers** (MILP) car les variables $x_{p,t}$ sont binaires. Il est donné
-au solveur **HiGHS** (via `scipy.optimize.milp`) avec intégralité des variables $x$, bornes $[0,1]$, `presolve` activé et
+au solveur **HiGHS** (appelé directement par son interface Python `highspy`) avec intégralité des variables $x$, bornes $[0,1]$, `presolve` activé et
 une **limite de temps** (120 s par défaut, réglable de 5 à 3 600 s).
 
 **Pourquoi c'est rapide.** Pour un seul bloc, le problème est un classique **problème d'affectation / de transport** :
 sa matrice de contraintes est « totalement unimodulaire », donc la relaxation linéaire (variables libres entre $0$ et $1$)
 a déjà une solution entière. Pour plusieurs blocs, le couplage de la contrainte (2) peut exiger un peu de recherche
 (*branch and bound*). Mesures indicatives sur une machine de bureau, quand tout le monde peut être placé dans ses
-choix : $251$ étudiants $\times$ $1$ bloc et $400$ étudiants $\times$ $4$ blocs en bien moins d'une seconde ; quelques
+choix : $251$ étudiants $\times$ $1$ bloc et $400$ étudiants $\times$ $4$ blocs en moins d'une seconde ; quelques
 secondes quand les capacités sont très serrées (presque autant d'étudiants que de places). Le modèle élargi aux
 options hors liste a jusqu'à $E\times G\times T$ variables et peut être nettement plus long.
 

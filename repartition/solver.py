@@ -1,6 +1,6 @@
 """Optimisation de la répartition de blocs (modèle exact, programmation linéaire en nombres entiers).
 
-Ce module est volontairement autonome (numpy + scipy uniquement) : il est copié tel quel dans
+Ce module est volontairement autonome (numpy + highspy uniquement) : il est copié tel quel dans
 l'archive de reproductibilité et peut être relancé sans l'application.
 
 Modèle
@@ -23,7 +23,7 @@ Résolution
        B. ce nombre étant figé, minimiser le coût pondéré.
 
 Le cas 1 est le modèle du classeur Excel (feuilles Modèle / Contraintes), résolu par HiGHS
-(scipy.optimize.milp). Pour un seul bloc c'est un problème d'affectation : l'optimum est exact et
+(appelé directement par son interface Python, highspy). Pour un seul bloc c'est un problème d'affectation : l'optimum est exact et
 trouvé en quelques secondes pour des centaines d'étudiants.
 """
 from __future__ import annotations
@@ -32,13 +32,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, NamedTuple, Sequence
 
+import highspy
 import numpy as np
-from scipy import sparse
-from scipy.optimize import milp, LinearConstraint, Bounds
 
-SOLVER_VERSION = "1.2"
+SOLVER_VERSION = "1.3"
 COST_FUNCTIONS = ("Rang", "Rang au carré", "Exponentielle")
-INFEASIBLE = 2                      # code de statut de scipy.optimize.milp
 
 
 def rank_cost(rank: int, fn: str) -> float:
@@ -117,23 +115,39 @@ def _count_per_student(options: Sequence[Option], n_students: int) -> list[int]:
     return count
 
 
+@dataclass
+class _Solution:
+    """Issue d'une résolution : `x` vaut None s'il n'y a pas de solution réalisable."""
+    x: np.ndarray | None
+    objective: float | None = None
+    optimal: bool = False            # optimalité prouvée
+    infeasible: bool = False         # preuve qu'aucune solution n'existe
+    bound: float | None = None
+    gap: float | None = None
+
+
 class _Model:
-    """Contraintes (1) à (3) pour un jeu d'options, et résolutions MILP sur ces contraintes."""
+    """Contraintes (1) à (3) pour un jeu d'options, et résolutions MILP (HiGHS) sur ces contraintes.
+
+    Chaque variable x[p, t] a un coefficient 1 dans exactement une ligne de chaque famille de
+    contraintes : la matrice est donc décrite par colonnes, par un tableau `_rows[j, b]` donnant la
+    ligne de la variable j dans la famille b.
+    """
 
     def __init__(self, options: Sequence[Option], n_students: int, capacities: Sequence[int], n_blocs: int):
         self.options, self.T = list(options), n_blocs
         self.n_students = n_students
         T, P = n_blocs, len(self.options)
         self.nvar = P * T
-        var = np.arange(self.nvar).reshape(P, T)              # var[p, t] = indice de x[p, t]
-        stu = np.array([o.student for o in self.options])
-        grp = np.array([o.group for o in self.options])
-        blocks, lo, hi = [], [], []
+        stu = np.array([o.student for o in self.options], dtype=np.int64)
+        grp = np.array([o.group for o in self.options], dtype=np.int64)
+        families, lo, hi = [], [], []
+        self.n_rows = 0
 
-        def add(rows: np.ndarray, n_rows: int, low, high):
-            """Bloc de contraintes : la variable j appartient à la ligne rows[j] (coefficient 1)."""
-            blocks.append(sparse.csr_matrix((np.ones(self.nvar), (rows.ravel(), var.ravel())),
-                                            shape=(n_rows, self.nvar)))
+        def add(local_rows: np.ndarray, n_rows: int, low, high):
+            """Famille de contraintes : la variable j est dans la ligne local_rows[j] de la famille."""
+            families.append(local_rows.reshape(-1) + self.n_rows)
+            self.n_rows += n_rows
             lo.append(np.broadcast_to(np.asarray(low, dtype=float), (n_rows,)))
             hi.append(np.broadcast_to(np.asarray(high, dtype=float), (n_rows,)))
 
@@ -143,24 +157,51 @@ class _Model:
             add(np.repeat(np.arange(P)[:, None], T, axis=1), P, 0.0, 1.0)  # (2) jamais deux fois le même groupe
         add(grp[:, None] * T + t_idx, len(capacities) * T, 0.0,            # (3) capacités par groupe et bloc
             np.repeat(np.asarray(capacities, dtype=float), T))
-        self.A = sparse.vstack(blocks).tocsr()
+        self._rows = np.stack(families, axis=1)                             # (nvar, nombre de familles)
         self.lo, self.hi = np.concatenate(lo), np.concatenate(hi)
-        self.n_rows = self.A.shape[0]
         self.is_off = np.repeat(np.array([float(o.off_list) for o in self.options]), T)
 
     def cost(self, weights: Sequence[float], cost_function: str) -> np.ndarray:
         return np.repeat(np.array([weights[o.student] * rank_cost(o.rank, cost_function)
                                    for o in self.options]), self.T)
 
-    def solve(self, c: np.ndarray, time_limit: float, max_off_list: float | None = None):
-        """Minimise c.x ; `max_off_list` borne le nombre d'affectations hors liste."""
-        A, lo, hi = self.A, self.lo, self.hi
-        if max_off_list is not None:
-            A = sparse.vstack([A, sparse.csr_matrix(self.is_off.reshape(1, -1))]).tocsr()
+    def _lp(self, c: np.ndarray, max_off_list: float | None) -> "highspy.HighsLp":
+        rows, lo, hi = self._rows, self.lo, self.hi
+        counts = np.full(self.nvar, rows.shape[1], dtype=np.int64)
+        index = rows.reshape(-1)
+        if max_off_list is not None:                       # ligne supplémentaire : somme des x hors liste <= borne
+            off = self.is_off > 0
+            extra = np.where(off, self.n_rows, -1)[:, None]
+            index = np.concatenate([rows, extra], axis=1).reshape(-1)
+            index = index[index >= 0]
+            counts = counts + off
             lo, hi = np.append(lo, 0.0), np.append(hi, max_off_list)
-        return milp(c=c, constraints=LinearConstraint(A, lo, hi), integrality=np.ones(self.nvar),
-                    bounds=Bounds(0, 1),
-                    options={"time_limit": float(time_limit), "mip_rel_gap": 0.0, "presolve": True})
+        lp = highspy.HighsLp()
+        lp.num_col_, lp.num_row_ = self.nvar, len(lo)
+        lp.col_cost_ = np.asarray(c, dtype=float)
+        lp.col_lower_, lp.col_upper_ = np.zeros(self.nvar), np.ones(self.nvar)
+        lp.row_lower_, lp.row_upper_ = lo, hi
+        lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+        lp.a_matrix_.start_ = np.concatenate([[0], np.cumsum(counts)])
+        lp.a_matrix_.index_ = index
+        lp.a_matrix_.value_ = np.ones(len(index))
+        lp.integrality_ = [highspy.HighsVarType.kInteger] * self.nvar
+        return lp
+
+    def solve(self, c: np.ndarray, time_limit: float, max_off_list: float | None = None) -> _Solution:
+        """Minimise c.x ; `max_off_list` borne le nombre d'affectations hors liste."""
+        h = highspy.Highs()
+        h.setOptionValue("output_flag", False)
+        h.setOptionValue("time_limit", float(time_limit))
+        h.setOptionValue("mip_rel_gap", 0.0)
+        h.passModel(self._lp(c, max_off_list))
+        h.run()
+        status, info = h.getModelStatus(), h.getInfo()
+        if info.primal_solution_status != highspy.SolutionStatus.kSolutionStatusFeasible:
+            return _Solution(None, infeasible=status == highspy.HighsModelStatus.kInfeasible)
+        return _Solution(np.array(h.getSolution().col_value), float(info.objective_function_value),
+                         optimal=status == highspy.HighsModelStatus.kOptimal,
+                         bound=float(info.mip_dual_bound), gap=float(info.mip_gap))
 
     def decode(self, x: np.ndarray) -> tuple[list[list[int]], list[list[int]], list[tuple[int, int]]]:
         """Solution -> (assignment[i][t], rank[i][t], [(étudiant, bloc) hors liste])."""
@@ -207,13 +248,12 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         return failure("Aucune solution", "Limite de temps atteinte avant d'obtenir une solution : "
                                           "augmentez la limite de temps du solveur.", model)
 
-    def success(model: _Model, res, stages: list[str], optimal: bool) -> SolveResult:
+    def success(model: _Model, res: _Solution, stages: list[str], optimal: bool) -> SolveResult:
         assignment, rank, off = model.decode(res.x)
         status = "Optimal" if optimal else "Réalisable (limite de temps atteinte)"
         runtime = time.time() - t0
-        log(f"Statut : {status} — objectif = {res.fun:.2f} — durée = {runtime:.2f} s")
-        return SolveResult(status, True, "", objective=float(res.fun),
-                           best_bound=getattr(res, "mip_dual_bound", None), gap=getattr(res, "mip_gap", None),
+        log(f"Statut : {status} — objectif = {res.objective:.2f} — durée = {runtime:.2f} s")
+        return SolveResult(status, True, "", objective=res.objective, best_bound=res.bound, gap=res.gap,
                            runtime=runtime, n_variables=model.nvar, n_constraints=model.n_rows,
                            assignment=assignment, rank=rank, n_off_list=len(off), off_list=off,
                            worst_rank=max((v for row in rank for v in row), default=0), stages=stages)
@@ -241,8 +281,8 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         res = model.solve(model.cost(weights, cost_function), remaining())
         if res.x is not None:
             log("Tous les étudiants sont placés dans un de leurs choix.")
-            return success(model, res, ["Tous les étudiants placés dans leurs choix"], res.status == 0)
-        if res.status != INFEASIBLE:
+            return success(model, res, ["Tous les étudiants placés dans leurs choix"], res.optimal)
+        if not res.infeasible:
             return timeout(model)
         log("Impossible de placer tous les étudiants dans leurs choix : recours aux groupes hors liste.")
     else:
@@ -255,14 +295,14 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         return timeout(model)
     res_a = model.solve(model.is_off, remaining())                 # A : le moins possible hors liste
     if res_a.x is None:
-        if res_a.status != INFEASIBLE:
+        if not res_a.infeasible:
             return timeout(model)
         if guard:
             return failure("Infaisable", _guarantee_diagnosis(full, guard, guarantee_rank, capacities,
                                                               group_names, T), model)
         return failure("Infaisable", "Aucune répartition ne respecte les capacités avec un groupe différent à "
                                      "chaque bloc : augmentez des capacités ou réduisez le nombre de blocs.", model)
-    n_off = int(round(res_a.fun))
+    n_off = int(round(res_a.objective))
     log(f"  A : {n_off} affectation(s) hors liste au minimum.")
     if remaining() <= 0:
         return timeout(model)
@@ -270,7 +310,7 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
     if res_b.x is None:
         return timeout(model)
     return success(model, res_b, [f"A : {n_off} affectation(s) hors liste (minimum)", "B : coût minimal"],
-                   res_a.status == 0 and res_b.status == 0)
+                   res_a.optimal and res_b.optimal)
 
 
 def _guarantee_diagnosis(options: Sequence[Option], guard: set[int], k_max: int, capacities: Sequence[int],
