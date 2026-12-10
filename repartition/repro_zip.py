@@ -91,11 +91,7 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
     src = Path(run.source_file) if run.source_file else None
     if src and src.exists():
         files[f"input/{src.name}"] = src.read_bytes()
-    info_cols: list[str] = []
-    for s in run.students:
-        for k in s.info:
-            if k not in info_cols:
-                info_cols.append(k)
+    info_cols = run.info_columns
     files["input/preferences_normalisees.csv"] = _csv_bytes(
         ["id"] + [f"info_{c}" for c in info_cols] + [f"choix_{k}" for k in range(1, N + 1)],
         [[s.id] + [s.info.get(c, "") for c in info_cols] + list(s.prefs) for s in run.students])
@@ -119,7 +115,6 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
 
     # --- sorties ---------------------------------------------------------------------------------
     lt = run.long_table()
-    info_cols_lt = [c for c in lt.columns if c.startswith("info_")]
     files["output/affectations.csv"] = _csv_bytes(
         ["id", "bloc", "groupe", "rang", "prioritaire", "poids"],
         [[r.id, r.bloc, r.groupe, r.rang, int(r.prioritaire), r.poids] for r in lt.itertuples()])

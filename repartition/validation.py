@@ -6,6 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterable, Literal
 
 import pandas as pd
 
@@ -33,9 +34,12 @@ def clean(s) -> str:
     return re.sub(r"\s+", " ", str(s)).strip()
 
 
+Severity = Literal["Erreur", "Avertissement"]
+
+
 @dataclass
 class Issue:
-    severity: str          # "Erreur" | "Avertissement"
+    severity: Severity
     row: int | None        # numéro de ligne dans le fichier (1 = en-tête)
     column: str
     message: str
@@ -142,141 +146,174 @@ def detect_identity(columns: list[str]) -> dict[str, str]:
     return out
 
 
-def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
-             tolerate_duplicates: bool = False) -> ValidationResult:
-    res = ValidationResult(path=str(path))
-    try:
-        df, sheet = read_table(path)
-    except Exception as e:                                       # fichier illisible
-        res.issues.append(Issue("Erreur", None, "", f"Impossible de lire le fichier : {e}"))
-        return res
-    res.sheet, res.raw = sheet, df
-    res.n_rows = len(df)
-    N = cfg.n_prefs
-    columns = [c for c in df.columns if c != "__row__"]
-
-    # --- colonnes de choix -----------------------------------------------------------------
+def find_choice_columns(columns: list[str], n_prefs: int) -> tuple[dict[int, str], list[Issue]]:
+    """Colonnes « Choix k » (k -> en-tête) et problèmes : colonnes manquantes (erreur) ou en trop."""
     found: dict[int, str] = {}
     for c in columns:
         k = choice_number(c)
         if k and k not in found:
             found[k] = c
-    missing = [k for k in range(1, N + 1) if k not in found]
-    extra = sorted(k for k in found if k > N)
+    issues = []
+    missing = [k for k in range(1, n_prefs + 1) if k not in found]
+    extra = sorted(k for k in found if k > n_prefs)
     if missing:
-        res.issues.append(Issue("Erreur", 1, "", (
-            f"Nombre de préférences incorrect : {N} colonnes « Choix 1 » … « Choix {N} » sont attendues, "
-            f"{len([k for k in found if k <= N])} trouvée(s). Manquante(s) : "
+        issues.append(Issue("Erreur", 1, "", (
+            f"Nombre de préférences incorrect : {n_prefs} colonnes « Choix 1 » … « Choix {n_prefs} » sont "
+            f"attendues, {len([k for k in found if k <= n_prefs])} trouvée(s). Manquante(s) : "
             + ", ".join(f"Choix {k}" for k in missing) + ".")))
     if extra:
-        res.issues.append(Issue("Avertissement", 1, "", (
-            f"Colonnes en trop ignorées (le nombre de préférences configuré est {N}) : "
+        issues.append(Issue("Avertissement", 1, "", (
+            f"Colonnes en trop ignorées (le nombre de préférences configuré est {n_prefs}) : "
             + ", ".join(found[k] for k in extra) + ".")))
-    res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
+    return found, issues
 
-    # --- identification des étudiants -----------------------------------------------------
-    ident = detect_identity(columns)
-    strategies: dict[str, list[str]] = {}
+
+def id_strategies(columns: list[str], ident: dict[str, str], choice_columns: Iterable[str]) -> dict[str, list[str]]:
+    """Façons d'identifier un étudiant : libellé affiché -> colonnes à concaténer (ordre de préférence)."""
+    out: dict[str, list[str]] = {}
     if "id" in ident:
-        strategies[f"Colonne « {ident['id']} »"] = [ident["id"]]
+        out[f"Colonne « {ident['id']} »"] = [ident["id"]]
     if "nom" in ident and "prenom" in ident:
-        strategies[f"« {ident['nom']} » + « {ident['prenom']} »"] = [ident["nom"], ident["prenom"]]
+        out[f"« {ident['nom']} » + « {ident['prenom']} »"] = [ident["nom"], ident["prenom"]]
     if "email" in ident:
-        strategies[f"Colonne « {ident['email']} »"] = [ident["email"]]
-    if not strategies:
-        others = [c for c in columns if c not in found.values()]
+        out[f"Colonne « {ident['email']} »"] = [ident["email"]]
+    if not out:
+        choice_columns = set(choice_columns)
+        others = [c for c in columns if c not in choice_columns]
         if others:
-            strategies[f"Colonne « {others[0]} »"] = [others[0]]
+            out[f"Colonne « {others[0]} »"] = [others[0]]
+    return out
+
+
+def parse_prefs(values: list[str], columns: list[str], canon: dict[str, str], sid: str, rown: int,
+                tolerate_duplicates: bool) -> tuple[list[str], list[Issue]]:
+    """Choix d'une ligne -> noms de groupes canoniques (« "" » si inutilisable) et problèmes rencontrés.
+
+    `values[k-1]` est le texte de la colonne `columns[k-1]` ; `canon` associe un nom normalisé au nom
+    du groupe configuré.
+    """
+    prefs: list[str] = []
+    issues: list[Issue] = []
+    seen: dict[str, int] = {}
+    for k, (raw, col) in enumerate(zip(values, columns), start=1):
+        if not raw:
+            issues.append(Issue("Erreur", rown, col, f"Choix manquant ({sid})."))
+            prefs.append("")
+            continue
+        name = canon.get(norm(raw))
+        if name is None:
+            sug = difflib.get_close_matches(norm(raw), list(canon), n=1, cutoff=0.6)
+            hint = f" Vouliez-vous dire « {canon[sug[0]]} » ?" if sug else ""
+            issues.append(Issue("Erreur", rown, col, f"Groupe inconnu « {raw} » ({sid}).{hint}"))
+            prefs.append("")
+            continue
+        if name in seen:
+            sev: Severity = "Avertissement" if tolerate_duplicates else "Erreur"
+            note = " Le doublon sera ignoré." if tolerate_duplicates else ""
+            issues.append(Issue(sev, rown, col, f"Doublon : « {name} » déjà choisi en "
+                                                f"Choix {seen[name]} ({sid}).{note}"))
+            prefs.append("" if tolerate_duplicates else name)
+            continue
+        seen[name] = k
+        prefs.append(name)
+    return prefs, issues
+
+
+@dataclass
+class _Answer:
+    """Une ligne valide du fichier : l'étudiant, l'horodatage de sa réponse et son numéro de ligne."""
+    student: Student
+    stamp: object
+    row: int
+
+
+def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
+                                id_cols: list[str]) -> tuple[list[Student], list[Issue]]:
+    """Un étudiant présent plusieurs fois : la dernière réponse si un horodatage existe, sinon une erreur."""
+    kept: dict[str, _Answer] = {}
+    rows: dict[str, list[int]] = {}
+    for a in answers:
+        sid = a.student.id
+        rows.setdefault(sid, []).append(a.row)
+        prev = kept.get(sid)
+        if prev is None:
+            kept[sid] = a
+        elif time_col and not pd.isna(a.stamp) and (pd.isna(prev.stamp) or a.stamp >= prev.stamp):
+            kept[sid] = a
+    issues = []
+    for sid, rws in rows.items():
+        if len(rws) < 2:
+            continue
+        where = f"Étudiant « {sid} » présent {len(rws)} fois (lignes {', '.join(map(str, rws))})"
+        if time_col:
+            issues.append(Issue("Avertissement", rws[-1], ", ".join(id_cols),
+                                f"{where} : la dernière réponse (selon « {time_col} ») est conservée."))
+        else:
+            issues.append(Issue("Erreur", rws[-1], ", ".join(id_cols),
+                                f"{where} et aucune colonne horodatage pour choisir la réponse à conserver."))
+    return [a.student for a in kept.values()], issues
+
+
+def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
+             tolerate_duplicates: bool = False) -> ValidationResult:
+    res = ValidationResult(path=str(path))
+    try:
+        df, sheet = read_table(path)
+    except Exception as e:                                       # fichier illisible, quel qu'en soit le motif
+        res.issues.append(Issue("Erreur", None, "", f"Impossible de lire le fichier : {e}"))
+        return res
+    res.sheet, res.raw, res.n_rows = sheet, df, len(df)
+    N = cfg.n_prefs
+    columns = [c for c in df.columns if c != "__row__"]
+
+    # --- colonnes de choix et d'identification ---------------------------------------------
+    found, issues = find_choice_columns(columns, N)
+    res.issues += issues
+    res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
+    ident = detect_identity(columns)
+    strategies = id_strategies(columns, ident, found.values())
     res.id_strategies = list(strategies)
     if not strategies:
         res.issues.append(Issue("Erreur", 1, "", "Aucune colonne d'identification des étudiants détectée "
                                                  "(attendu : ID/Code, Nom + Prénom ou e-mail)."))
         return res
-    chosen = id_strategy if id_strategy in strategies else res.id_strategies[0]
-    res.id_strategy = chosen
-    id_cols = strategies[chosen]
+    res.id_strategy = id_strategy if id_strategy in strategies else res.id_strategies[0]
+    if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
+        return res
+    id_cols = strategies[res.id_strategy]
     info_cols = [ident[k] for k in ("id", "nom", "prenom", "email") if k in ident]
     time_col = ident.get("time")
-    if missing:
-        return res
 
     # --- lignes -------------------------------------------------------------------------
     canon = {norm(n): n for n in cfg.group_names}
-    names_norm = list(canon)
-    students: dict[str, tuple[Student, object, int]] = {}
-    dup_ids: dict[str, list[int]] = {}
-    n_empty = 0
-    for _, row in df.iterrows():
-        rown = int(row["__row__"])
-        if all(not clean(row[c]) for c in columns):
-            n_empty += 1
+    answers: list[_Answer] = []
+    for record in df.to_dict("records"):
+        rown = int(record["__row__"])
+        if all(not clean(record[c]) for c in columns):           # ligne entièrement vide
             continue
-        sid = " ".join(clean(row[c]) for c in id_cols).strip()
+        sid = " ".join(clean(record[c]) for c in id_cols).strip()
         if not sid:
             res.issues.append(Issue("Erreur", rown, ", ".join(id_cols), "Identifiant étudiant manquant."))
             continue
-        prefs, row_ok, seen = [], True, {}
-        for k in range(1, N + 1):
-            col = found[k]
-            raw = clean(row[col])
-            if not raw:
-                res.issues.append(Issue("Erreur", rown, col, f"Choix manquant ({sid})."))
-                row_ok = False
-                prefs.append("")
-                continue
-            name = canon.get(norm(raw))
-            if name is None:
-                sug = difflib.get_close_matches(norm(raw), names_norm, n=1, cutoff=0.6)
-                hint = f" Vouliez-vous dire « {canon[sug[0]]} » ?" if sug else ""
-                res.issues.append(Issue("Erreur", rown, col, f"Groupe inconnu « {raw} » ({sid}).{hint}"))
-                row_ok = False
-                prefs.append("")
-                continue
-            if name in seen:
-                sev = "Avertissement" if tolerate_duplicates else "Erreur"
-                note = " Le doublon sera ignoré." if tolerate_duplicates else ""
-                res.issues.append(Issue(sev, rown, col, f"Doublon : « {name} » déjà choisi en "
-                                                        f"Choix {seen[name]} ({sid}).{note}"))
-                if not tolerate_duplicates:
-                    row_ok = False
-                prefs.append("" if tolerate_duplicates else name)
-                continue
-            seen[name] = k
-            prefs.append(name)
-        if not row_ok:
+        prefs, issues = parse_prefs([clean(record[c]) for c in res.choice_columns], res.choice_columns, canon,
+                                    sid, rown, tolerate_duplicates)
+        res.issues += issues
+        if any(i.severity == "Erreur" for i in issues):
             continue
-        stu = Student(sid, {c: clean(row[c]) for c in info_cols}, prefs)
-        stamp = pd.to_datetime(row[time_col], errors="coerce", dayfirst=True) if time_col else None
-        if sid in students:
-            dup_ids.setdefault(sid, [students[sid][2]]).append(rown)
-            if time_col and stamp is not None and not pd.isna(stamp) and \
-                    (students[sid][1] is None or pd.isna(students[sid][1]) or stamp >= students[sid][1]):
-                students[sid] = (stu, stamp, rown)
-            elif not time_col:
-                continue
-        else:
-            students[sid] = (stu, stamp, rown)
-    for sid, rows in dup_ids.items():
-        if time_col:
-            res.issues.append(Issue("Avertissement", rows[-1], ", ".join(id_cols), (
-                f"Étudiant « {sid} » présent {len(rows)} fois (lignes {', '.join(map(str, rows))}) : "
-                f"la dernière réponse (selon « {time_col} ») est conservée.")))
-        else:
-            res.issues.append(Issue("Erreur", rows[-1], ", ".join(id_cols), (
-                f"Étudiant « {sid} » présent {len(rows)} fois (lignes {', '.join(map(str, rows))}) et aucune "
-                f"colonne horodatage pour choisir la réponse à conserver.")))
-    res.students = [s for s, _, _ in students.values()]
+        stamp = pd.to_datetime(record[time_col], errors="coerce", dayfirst=True) if time_col else pd.NaT
+        answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs), stamp, rown))
+    res.students, issues = keep_one_answer_per_student(answers, time_col, id_cols)
+    res.issues += issues
     if not res.students and not res.errors:
         res.issues.append(Issue("Erreur", None, "", "Aucun étudiant trouvé dans le fichier."))
 
     # --- contrôles globaux -----------------------------------------------------------------
-    if res.students:
-        cap = sum(cfg.capacities)
-        if cap < len(res.students):
-            res.issues.append(Issue("Erreur", None, "", (
-                f"Capacité totale insuffisante : {cap} places par bloc pour {len(res.students)} étudiants "
-                f"(chaque étudiant doit avoir une place à chaque bloc). Corrigez les capacités dans l'étape "
-                f"« Configuration ».")))
+    cap = sum(cfg.capacities)
+    if res.students and cap < len(res.students):
+        res.issues.append(Issue("Erreur", None, "", (
+            f"Capacité totale insuffisante : {cap} places par bloc pour {len(res.students)} étudiants "
+            f"(chaque étudiant doit avoir une place à chaque bloc). Corrigez les capacités dans l'étape "
+            f"« Configuration ».")))
     return res
 
 
