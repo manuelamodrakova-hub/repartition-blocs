@@ -1,7 +1,7 @@
 """Tests directs des étapes de la validation (sans fichier)."""
 import pandas as pd
 
-from repartition.validation import (Student, _Answer, find_choice_columns, id_strategies,
+from repartition.validation import (Student, _Answer, find_choice_columns, homonym_notices,
                                     keep_one_answer_per_student, parse_prefs)
 
 CANON = {"chirurgie": "Chirurgie", "pediatrie": "Pédiatrie", "orl": "ORL"}
@@ -14,13 +14,6 @@ def test_find_choice_columns_missing_and_extra():
     assert [i.severity for i in issues] == ["Erreur", "Avertissement"]
     assert "Choix 3" in issues[0].message and "Choix 4" in issues[1].message
     assert find_choice_columns(COLS, 3) == ({1: "Choix 1", 2: "Choix 2", 3: "Choix 3"}, [])
-
-
-def test_id_strategies_order_and_fallback():
-    ident = {"id": "Code", "nom": "Nom", "prenom": "Prénom", "email": "E-mail"}
-    assert [v for v in id_strategies([], ident, []).values()] == [["Code"], ["Nom", "Prénom"], ["E-mail"]]
-    assert id_strategies(["Qui", "Choix 1"], {}, ["Choix 1"]) == {"Colonne « Qui »": ["Qui"]}
-    assert id_strategies(["Choix 1"], {}, ["Choix 1"]) == {}
 
 
 def test_parse_prefs_normalises_names():
@@ -49,43 +42,39 @@ def _answer(sid, row, stamp=pd.NaT, pref="ORL"):
 def test_duplicate_student_keeps_latest_answer_when_timestamped():
     t1, t2 = pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-02")
     answers = [_answer("A", 2, t2, "ORL"), _answer("B", 3, t1), _answer("A", 4, t1, "Chirurgie")]
-    students, issues = keep_one_answer_per_student(answers, "Horodateur", ["Nom"])
+    students, issues = keep_one_answer_per_student(answers, "Horodateur", "ID")
     assert [(s.id, s.prefs) for s in students] == [("A", ["ORL"]), ("B", ["ORL"])]      # la plus récente, pas la dernière ligne
     assert len(issues) == 1 and issues[0].severity == "Avertissement" and "lignes 2, 4" in issues[0].message
 
 
 def test_duplicate_student_without_timestamp_is_an_error_and_keeps_first():
     students, issues = keep_one_answer_per_student([_answer("A", 2, pref="ORL"), _answer("A", 3, pref="Chirurgie")],
-                                                   None, ["Nom"])
+                                                   None, "ID")
     assert students[0].prefs == ["ORL"] and issues[0].severity == "Erreur"
 
 
-def _person(sid, row, info, stamp=pd.NaT):
-    return _Answer(Student(sid, info, ["ORL"]), stamp, row)
+def _person(sid, row, name, stamp=pd.NaT):
+    return _Answer(Student(sid, {}, ["ORL"], name), stamp, row)
 
 
-def test_homonyms_are_an_error_even_with_timestamps():
-    # même « Nom Prénom », e-mails différents : deux personnes, pas une réponse corrigée
+def test_same_number_with_a_corrected_name_is_one_student():
     t1, t2 = pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-02")
-    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "Prénom": "Julie", "E-mail": "julie.martin@x.ch"}, t1),
-               _person("Martin Julie", 5, {"Nom": "Martin", "Prénom": "Julie", "E-mail": "j.martin2@x.ch"}, t2)]
-    students, issues = keep_one_answer_per_student(answers, "Horodateur", ["Nom", "Prénom"])
-    assert len(issues) == 1 and issues[0].severity == "Erreur"
-    assert "Homonymes" in issues[0].message and "« E-mail »" in issues[0].message and "lignes 2, 5" in issues[0].message
+    answers = [_person("1001", 2, "Martin Juile", t1), _person("1001", 5, "Martin Julie", t2)]
+    students, issues = keep_one_answer_per_student(answers, "Horodateur", "ID")
+    assert [(s.id, s.name) for s in students] == [("1001", "Martin Julie")]
+    assert [i.severity for i in issues] == ["Avertissement"] and "Martin Juile / Martin Julie" in issues[0].message
 
 
-def test_same_person_answering_twice_is_not_a_homonym():
-    # même e-mail (casse et espaces différents) : c'est la même personne -> dernière réponse gardée
+def test_same_number_and_same_name_does_not_mention_names():
     t1, t2 = pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-02")
-    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "E-mail": "Julie.Martin@x.ch "}, t1),
-               _person("Martin Julie", 5, {"Nom": "Martin", "E-mail": "julie.martin@x.ch"}, t2)]
-    students, issues = keep_one_answer_per_student(answers, "Horodateur", ["Nom", "Prénom"])
-    assert [i.severity for i in issues] == ["Avertissement"] and "Homonymes" not in issues[0].message
+    answers = [_person("1001", 2, "Martin Julie", t1), _person("1001", 5, "martin  julie", t2)]
+    _, issues = keep_one_answer_per_student(answers, "Horodateur", "ID")
+    assert "Noms saisis" not in issues[0].message
 
 
-def test_homonyms_without_other_identity_column_cannot_be_told_apart():
-    # aucune autre colonne : impossible de trancher ; le message invite à ajouter un ID ou un e-mail
-    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "Prénom": "Julie"}),
-               _person("Martin Julie", 5, {"Nom": "Martin", "Prénom": "Julie"})]
-    _, issues = keep_one_answer_per_student(answers, None, ["Nom", "Prénom"])
-    assert issues[0].severity == "Erreur" and "homonymes" in issues[0].message
+def test_homonyms_are_distinct_students():
+    answers = [_person("1001", 2, "Martin Julie"), _person("1002", 3, "Martin Julie"), _person("1003", 4, "Roy Luc")]
+    students, issues = keep_one_answer_per_student(answers, None, "ID")
+    assert len(students) == 3 and issues == []
+    notices = homonym_notices(students)
+    assert len(notices) == 1 and notices[0].severity == "Avertissement" and "1001, 1002" in notices[0].message

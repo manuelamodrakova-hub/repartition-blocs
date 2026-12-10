@@ -184,7 +184,7 @@ class RunPage(Page):
     def off_list_text(run, limit: int = 8) -> str:
         """Explication des affectations hors préférences, avec les étudiants concernés."""
         cfg, r = run.cfg, run.result
-        who = [f"{run.students[i].id} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
+        who = [f"{run.students[i].label} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
                f"{cfg.group_names[r.assignment[i][t]]})" for i, t in r.off_list]
         more = f" … et {len(who) - limit} autre(s)" if len(who) > limit else ""
         return (f"<b>{len(who)} affectation(s) hors des préférences.</b> Aucune répartition ne permettait de placer "

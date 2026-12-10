@@ -79,10 +79,10 @@ def test_roundtrip_validation(tmp_path):
     rnd = random.Random(1)
     wb = Workbook()
     ws = wb.active
-    ws.append(["Horodateur", "Adresse e-mail", "Nom", "Prénom"] +
+    ws.append(["Horodateur", "Adresse e-mail", "Numéro d'étudiant", "Nom", "Prénom"] +
               [f"Choix par ordre de préférences [Choix {k}]" for k in range(1, 4)])
     for i in range(5):
-        ws.append([f"01/12/2026 10:0{i}:00", f"s{i}@x.ch", f"Nom{i}", f"Pre{i}"] +
+        ws.append([f"01/12/2026 10:0{i}:00", f"s{i}@x.ch", 2000 + i, f"Nom{i}", f"Pre{i}"] +
                   rnd.sample(cfg.group_names, 3))
     p = tmp_path / "rep.xlsx"
     wb.save(p)

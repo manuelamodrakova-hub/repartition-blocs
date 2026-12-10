@@ -50,7 +50,6 @@ class AppState:
     priorities: Priorities = field(default_factory=Priorities)
     source_path: str = ""
     tolerate_duplicates: bool = False
-    id_strategy: str = ""
     validation: ValidationResult | None = None
     run: RunData | None = None
 
@@ -58,7 +57,6 @@ class AppState:
         """Retour à l'état initial : configuration vierge et aucune donnée."""
         self.cfg = Config()
         self.tolerate_duplicates = False
-        self.id_strategy = ""
         self.priorities = Priorities()
         self.reset_data()
 

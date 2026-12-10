@@ -35,7 +35,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
     ws = wb.active
     ws.title = "Vue étudiants"
     info_cols = run.info_columns
-    header = ["Étudiant"] + info_cols
+    header = ["Numéro d'étudiant"] + info_cols
     header += ["Prioritaire"]
     for t in range(T):
         header += [cfg.bloc_title(t), f"Rang {cfg.bloc_label(t)}"]
@@ -99,7 +99,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
             for g in range(len(names)):
                 if k < len(members[g]):
                     s, r = members[g][k]
-                    c = wg.cell(row + k, 2 + g, s.id)
+                    c = wg.cell(row + k, 2 + g, s.label)
                     if run.is_priority(s):
                         c.fill = PRIO_FILL
                     c.border = BORDER

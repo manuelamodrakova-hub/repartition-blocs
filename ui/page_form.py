@@ -42,7 +42,7 @@ class FormPage(Page):
 
     def on_enter(self):
         c = self.state.cfg
-        self.info.set(f"Le formulaire demandera <b>Nom</b> et <b>Prénom</b>, puis un classement de "
+        self.info.set(f"Le formulaire demandera le <b>numéro d'étudiant</b> (qui identifie l'étudiant), <b>Nom</b> et <b>Prénom</b>, puis un classement de "
                       f"<b>{c.n_prefs}</b> groupes parmi <b>{len(c.groups)}</b> (grille « un seul choix par colonne » : "
                       f"aucun doublon possible). Les étudiants doivent être connectés à Google.", "info")
         self.guide.setMarkdown(forms_gen.build_guide(c))

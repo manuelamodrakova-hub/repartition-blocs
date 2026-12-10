@@ -73,9 +73,11 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 - *Ligne d'en-tête* : parmi les 10 premières lignes, celle qui contient le plus de colonnes de choix.
 - *Colonnes de choix* : « Choix 1 », « 1er choix », « 2ème choix », « Choice 3 », « Préférence 4 », « Rang 5 »,
   « Choix 1 [Groupe] », ou simple numéro.
-- *Identité* : `id/code/identifiant/matricule/numéro étudiant`, `nom` + `prénom` (ou `last name` + `first name`),
-  `e-mail`, horodatage (`Horodateur`, `Timestamp`, `Heure de fin`…). Plusieurs stratégies d'identification peuvent
-  coexister ; l'utilisateur choisit (liste déroulante).
+- *Identité* : les étudiants sont identifiés **uniquement par leur numéro d'étudiant** (colonne obligatoire :
+  `Numéro d'étudiant`, `N° étudiant`, `ID`, `Matricule`, `Student ID`…). `Nom` + `Prénom` (ou `last name` +
+  `first name`) et `e-mail` ne servent qu'à l'affichage (« Nom Prénom (numéro) ») ; l'horodatage (`Horodateur`,
+  `Timestamp`, `Heure de fin`…) départage les réponses multiples. Priorités, résultats et exports sont indexés par
+  le numéro.
 - *Noms de groupes* : comparés **sans tenir compte de la casse, des accents et des espaces multiples** ; suggestion
   « Vouliez-vous dire … ? » (proximité ≥ 0,6) en cas de faute.
 
@@ -86,13 +88,13 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 | Fichier illisible ou vide / aucun étudiant | Erreur |
 | Colonnes « Choix 1…N » manquantes | Erreur |
 | Colonnes de choix au-delà de N | Avertissement (ignorées) |
-| Aucune colonne d'identification | Erreur |
-| Identifiant vide | Erreur (ligne ignorée) |
+| Aucune colonne de numéro d'étudiant (même si Nom et Prénom existent) | Erreur |
+| Numéro d'étudiant vide | Erreur (ligne ignorée) |
 | Choix vide | Erreur |
 | Groupe inconnu | Erreur (+ suggestion) |
 | Doublon de choix dans une ligne | Erreur, ou Avertissement si « tolérer » est coché (doublon ignoré) |
-| Homonymes : même identifiant, mais une autre colonne d'identité (ID, e-mail, nom…) diffère | Erreur (choisir une identification qui les distingue) |
-| Même étudiant présent plusieurs fois | Avertissement si horodatage (dernière réponse gardée) ; Erreur sinon |
+| Même numéro d'étudiant sur plusieurs lignes (y compris avec un nom orthographié différemment) | Un seul étudiant : avertissement si horodatage (dernière réponse gardée, noms différents signalés) ; Erreur sinon |
+| Homonymes : même nom, numéros différents | Étudiants distincts ; avertissement d'information |
 | Capacité totale < nombre d'étudiants | Erreur |
 | Lignes entièrement vides | Ignorées silencieusement |
 
@@ -102,8 +104,8 @@ feuille « Groupes autorisés » (nom + capacité).
 ### 2.4 Priorités (`repartition/config.py::Priorities`, `ui/page_priorities.py`)
 
 - Liste **vide par défaut**. Chaque étudiant prioritaire a un **poids** (1 à 100 ; défaut 3).
-- Ajout par recherche avec complétion (sous-chaîne, insensible à la casse) ou *Coller une liste…* (un identifiant
-  par ligne). Poids individuels modifiables ; *Appliquer à toute la liste*, *Retirer la sélection*, *Vider la liste*.
+- Ajout par recherche avec complétion (sous-chaîne, insensible à la casse) ou *Coller une liste…* (un numéro d'étudiant
+  par ligne ; un nom est accepté s'il n'est porté que par un étudiant). Poids individuels modifiables ; *Appliquer à toute la liste*, *Retirer la sélection*, *Vider la liste*.
 - Effet : le coût de tous les choix de l'étudiant est multiplié par son poids (voir [ALGORITHME.md §5.1](ALGORITHME.md)).
 - **Rang garanti** (facultatif, 0 = aucune garantie) : contrainte stricte « chaque prioritaire obtient, à chaque bloc,
   un choix de rang ≤ K » ($K\ge$ nombre de blocs). Si c'est impossible, le calcul s'arrête sur *Infaisable* et nomme les

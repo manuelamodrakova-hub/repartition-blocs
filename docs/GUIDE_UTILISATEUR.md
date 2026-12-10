@@ -111,7 +111,8 @@ Télécharger → .xlsx*) et passez à l'étape 3.
 
 Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Le fichier doit contenir :
 
-- une **colonne d'identification** : *ID* / *Code* / *Matricule*, ou *Nom* + *Prénom*, ou *E-mail* ;
+- une colonne **« Numéro d'étudiant »** (aussi reconnus : *N° étudiant*, *ID*, *Matricule*) : c'est elle, et elle
+  seule, qui identifie chaque étudiant. *Nom* et *Prénom* sont recommandés mais ne servent qu'à l'affichage ;
 - N colonnes de préférences **nommées « Choix 1 », « Choix 2 », … « Choix N »** (les en-têtes de type « 1er
   choix », « Choix 1 [Groupe] » etc. sont aussi reconnus) ;
 - facultatif : une colonne d'horodatage (*Horodateur*, *Timestamp*…).
@@ -126,8 +127,9 @@ Les lignes d'en-tête peuvent être précédées de quelques lignes vides ; la p
 
 Cliquez **Parcourir…** ou glissez-déposez le fichier dans la zone prévue. Il est **immédiatement validé**. Deux réglages :
 
-- **Identification des étudiants** : si plusieurs colonnes d'identité existent, choisissez celle qui identifie
-  chaque étudiant (ID, Nom + Prénom, ou e-mail). La validation se refait aussitôt.
+- **Réponses multiples** : un étudiant qui répond deux fois (par exemple pour corriger son nom) garde le même
+  numéro : seule sa dernière réponse compte. Deux étudiants de même nom ont des numéros différents et restent
+  distincts ; ils apparaissent partout sous la forme « Nom Prénom (numéro) ».
 - **Tolérer les doublons de choix** : si une personne a mis le même groupe deux fois, par défaut c'est une
   **erreur** ; cochée, c'est un avertissement et la deuxième occurrence est **ignorée**.
 
@@ -137,7 +139,7 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · **homonymes** (même nom, e-mail ou ID différents) · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · colonne « Numéro d'étudiant » absente · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
 | **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
@@ -160,7 +162,7 @@ Par défaut, **tout le monde est traité de la même façon** (liste vide). Cett
   s'arrête et indique quels groupes sont surdemandés. Avec plusieurs blocs, le rang garanti doit être au moins égal au
   nombre de blocs.
 - **Ajouter** : tapez dans le champ de recherche (le nom se complète), puis *Ajouter*.
-- **Coller une liste…** : un identifiant par ligne, tels qu'ils apparaissent dans votre fichier.
+- **Coller une liste…** : un numéro d'étudiant par ligne (un nom est accepté s'il n'est porté que par un étudiant).
 - Le **poids** de chaque étudiant se règle individuellement dans le tableau (1 à 100).
 - *Retirer la sélection*, *Vider la liste*.
 
@@ -216,8 +218,9 @@ vous pouvez le recontacter, ou augmenter des capacités et relancer.
 | **Infaisable** avec un rang garanti | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des capacités. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
-| « Homonymes : … présent 2 fois … avec des valeurs différentes dans « E-mail » » | Deux personnes différentes portent le même nom : l'identification choisie les confond. | Dans *Identification des étudiants*, choisir l'e-mail ou l'ID ; ou ajouter une colonne ID au fichier. |
-| « Étudiant présent plusieurs fois… aucune colonne horodatage » | Doublons d'étudiants impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
+| « Colonne du numéro d'étudiant introuvable » | Le fichier n'a pas de colonne de numéro d'étudiant. | Ajouter une colonne « Numéro d'étudiant » (le modèle Excel et le formulaire généré en contiennent une). |
+| « Homonymes : « … » correspond à 2 numéros d'étudiant » | Deux étudiants différents portent le même nom. | Rien à faire : ils sont distingués par leur numéro. Vérifiez seulement que ce sont bien deux personnes. |
+| « Numéro d'étudiant « … » présent 2 fois… aucune colonne horodatage » | Réponses multiples d'un étudiant impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cocher *Tolérer les doublons*. |
 | Fichier `.xls` non lu | Ancien format Excel. | *Enregistrer sous* → `.xlsx`. |
 | Windows/Mac bloque le lancement | Application non signée. | Voir « Démarrer l'application ». |

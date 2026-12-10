@@ -40,11 +40,11 @@ def make_prefs_file(path, cfg, n=60, bad=False, seed=1):
     rnd = random.Random(seed)
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
+    ws.append(["Numéro d'étudiant", "Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
     for i in range(n):
-        ws.append([f"Nom{i}", f"Prenom{i}"] + rnd.sample(cfg.group_names, cfg.n_prefs))
+        ws.append([1000 + i, f"Nom{i}", f"Prenom{i}"] + rnd.sample(cfg.group_names, cfg.n_prefs))
     if bad:
-        ws.append(["Bad", "Row", "Chirugie"] + cfg.group_names[1:cfg.n_prefs])
+        ws.append([9999, "Bad", "Row", "Chirugie"] + cfg.group_names[1:cfg.n_prefs])
     wb.save(path)
 
 
@@ -131,8 +131,8 @@ def test_data_page_missing_preference_columns(win, tmp_path):
     p = tmp_path / "short.xlsx"
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Nom", "Prénom", "Choix 1", "Choix 2"])
-    ws.append(["A", "B", cfg.group_names[0], cfg.group_names[1]])
+    ws.append(["Numéro d'étudiant", "Nom", "Prénom", "Choix 1", "Choix 2"])
+    ws.append([1, "A", "B", cfg.group_names[0], cfg.group_names[1]])
     wb.save(p)
     win.go("data")
     win.pages["data"].load_file(str(p))
@@ -149,11 +149,13 @@ def test_priorities_page(win, tmp_path):
     win.go("prio")
     pp = win.pages["prio"]
     assert pp.table.rowCount() == 0 and pp.weight.value() == 3.0       # défauts
-    added, unknown = pp.add_ids(["Nom1 Prenom1", "Nom2 Prenom2", "Inconnu X", "Nom1 Prenom1"])
+    # par numéro, par nom (unique) ou par libellé ; un même étudiant n'est ajouté qu'une fois
+    added, unknown = pp.add_ids(["1001", "Nom2 Prenom2", "Inconnu X", "Nom1 Prenom1 (1001)", "nom1 prenom1"])
     assert added == 2 and unknown == ["Inconnu X"]
+    assert pp.table.item(0, 0).text() == "Nom1 Prenom1 (1001)"
     pp.table.cellWidget(0, 1).setValue(5.0)
     pp.leave()
-    assert win.state.priorities.weights == {"Nom1 Prenom1": 5.0, "Nom2 Prenom2": 3.0}
+    assert win.state.priorities.weights == {"1001": 5.0, "1002": 3.0}
 
 
 def test_full_flow_run_and_downloads(qapp, win, tmp_path):
@@ -166,7 +168,7 @@ def test_full_flow_run_and_downloads(qapp, win, tmp_path):
     win.go("data")
     win.pages["data"].load_file(str(f))
     win.go("prio")
-    win.pages["prio"].add_ids(["Nom3 Prenom3"])
+    win.pages["prio"].add_ids(["1003"])
     win.go("run", leave="prio")
     rp = win.pages["run"]
     assert "100 étudiants" in rp.summary.text() and rp.run_btn.isEnabled()

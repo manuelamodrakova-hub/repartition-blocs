@@ -47,9 +47,15 @@ class Issue:
 
 @dataclass
 class Student:
-    id: str
-    info: dict[str, str]           # colonnes d'identité (Nom, Prénom, e-mail...)
+    id: str                        # numéro d'étudiant : le seul identifiant utilisé par l'application
+    info: dict[str, str]           # autres colonnes d'identité (Nom, Prénom, e-mail...)
     prefs: list[str]               # noms de groupes canoniques (chaîne vide si manquant)
+    name: str = ""                 # « Nom Prénom » : pour l'affichage uniquement
+
+    @property
+    def label(self) -> str:
+        """Texte affiché : le nom, suivi du numéro qui identifie réellement l'étudiant."""
+        return f"{self.name} ({self.id})" if self.name else self.id
 
 
 @dataclass
@@ -58,8 +64,7 @@ class ValidationResult:
     sheet: str = ""
     issues: list[Issue] = field(default_factory=list)
     students: list[Student] = field(default_factory=list)
-    id_strategies: list[str] = field(default_factory=list)
-    id_strategy: str = ""
+    id_column: str = ""            # colonne du numéro d'étudiant
     choice_columns: list[str] = field(default_factory=list)
     n_rows: int = 0
     raw: pd.DataFrame | None = None
@@ -128,11 +133,32 @@ def _find(columns: list[str], *keys: str, exact: bool = False) -> str | None:
     return None
 
 
+ID_EXACT = {"id", "code", "identifiant", "matricule", "numero", "no", "n"}
+ID_WORDS = {"numero", "num", "no", "n", "id", "code", "identifiant", "number"}
+ID_OWNERS = {"etudiant", "etudiante", "etudiants", "student", "matricule", "immatriculation"}
+ID_HEADER = "Numéro d'étudiant"     # en-tête utilisé dans le modèle et le formulaire
+
+
+def is_id_header(header: str) -> bool:
+    """Vrai pour « Numéro d'étudiant », « N° étudiant », « ID », « Matricule », « Student ID »..."""
+    words = re.sub(r"[^a-z0-9]+", " ", norm(header)).split()
+    if " ".join(words) in ID_EXACT or "matricule" in words or "immatriculation" in words:
+        return True
+    return bool(ID_WORDS & set(words)) and bool(ID_OWNERS & set(words))
+
+
+def clean_id(value) -> str:
+    """Numéro d'étudiant tel que comparé : sans espaces ; un nombre lu comme 123.0 redevient « 123 »."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return re.sub(r"\s+", "", clean(value))
+
+
 def detect_identity(columns: list[str]) -> dict[str, str]:
     """Colonnes d'identité détectées : id, nom, prenom, email, time."""
     out = {}
     cols = [c for c in columns if c != "__row__"]
-    if (c := _find(cols, "id", "code", "identifiant", "matricule", "numero etudiant", exact=True)):
+    if (c := next((x for x in cols if is_id_header(x)), None)):
         out["id"] = c
     if (c := _find(cols, "nom", "last name", "surname", "family name", exact=True)) or \
        (c := next((x for x in cols if norm(x) == "nom de famille"), None)):
@@ -166,23 +192,6 @@ def find_choice_columns(columns: list[str], n_prefs: int) -> tuple[dict[int, str
             f"Colonnes en trop ignorées (le nombre de préférences configuré est {n_prefs}) : "
             + ", ".join(found[k] for k in extra) + ".")))
     return found, issues
-
-
-def id_strategies(columns: list[str], ident: dict[str, str], choice_columns: Iterable[str]) -> dict[str, list[str]]:
-    """Façons d'identifier un étudiant : libellé affiché -> colonnes à concaténer (ordre de préférence)."""
-    out: dict[str, list[str]] = {}
-    if "id" in ident:
-        out[f"Colonne « {ident['id']} »"] = [ident["id"]]
-    if "nom" in ident and "prenom" in ident:
-        out[f"« {ident['nom']} » + « {ident['prenom']} »"] = [ident["nom"], ident["prenom"]]
-    if "email" in ident:
-        out[f"Colonne « {ident['email']} »"] = [ident["email"]]
-    if not out:
-        choice_columns = set(choice_columns)
-        others = [c for c in columns if c not in choice_columns]
-        if others:
-            out[f"Colonne « {others[0]} »"] = [others[0]]
-    return out
 
 
 def parse_prefs(values: list[str], columns: list[str], canon: dict[str, str], sid: str, rown: int,
@@ -227,58 +236,52 @@ class _Answer:
     row: int
 
 
-def _distinguishing_columns(answers: list[_Answer], id_cols: list[str]) -> list[str]:
-    """Colonnes d'identité (hors identifiant choisi) dont les valeurs diffèrent entre ces réponses."""
-    out = []
-    for col in dict.fromkeys(c for a in answers for c in a.student.info if c not in id_cols):
-        if len({norm(a.student.info.get(col, "")) for a in answers} - {""}) > 1:
-            out.append(col)
-    return out
-
-
 def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
-                                id_cols: list[str]) -> tuple[list[Student], list[Issue]]:
-    """Un même identifiant sur plusieurs lignes.
+                                id_col: str) -> tuple[list[Student], list[Issue]]:
+    """Un même numéro d'étudiant sur plusieurs lignes : c'est le même étudiant qui a répondu plusieurs fois.
 
-    - **Homonymes** : si une autre colonne d'identité (ID, e-mail, nom...) diffère entre ces lignes, ce
-      sont des personnes différentes que l'identifiant choisi confond -> erreur.
-    - Sinon c'est le même étudiant qui a répondu plusieurs fois : la dernière réponse est gardée si un
-      horodatage existe (avertissement), sinon c'est une erreur.
+    La réponse la plus récente est gardée si un horodatage existe (avertissement), sinon c'est une
+    erreur. Le nom ne compte pas : un étudiant qui corrige l'orthographe de son nom reste le même.
     """
     by_id: dict[str, list[_Answer]] = {}
     for a in answers:
         by_id.setdefault(a.student.id, []).append(a)
     students, issues = [], []
-    col = ", ".join(id_cols)
     for sid, group in by_id.items():
         kept = group[0]
         if len(group) > 1:
             rows = [a.row for a in group]
-            where = f"« {sid} » présent {len(group)} fois (lignes {', '.join(map(str, rows))})"
-            differing = _distinguishing_columns(group, id_cols)
-            if differing:
-                issues.append(Issue("Erreur", rows[-1], col, (
-                    f"Homonymes : {where} avec des valeurs différentes dans "
-                    f"{', '.join(f'« {c} »' for c in differing)} : ce sont des personnes différentes. "
-                    f"Choisissez une identification qui les distingue (liste « Identification des "
-                    f"étudiants ») ou ajoutez une colonne ID.")))
-            elif time_col:
+            where = f"Numéro d'étudiant « {sid} » présent {len(group)} fois (lignes {', '.join(map(str, rows))})"
+            names = list({norm(a.student.name): a.student.name for a in group if a.student.name}.values())
+            names_note = (f" Noms saisis : {' / '.join(names)} ; si ce sont deux personnes, l'une d'elles s'est "
+                          f"trompée de numéro.") if len(names) > 1 else ""
+            if time_col:
                 for a in group[1:]:
                     if not pd.isna(a.stamp) and (pd.isna(kept.stamp) or a.stamp >= kept.stamp):
                         kept = a
-                issues.append(Issue("Avertissement", rows[-1], col, (
-                    f"Étudiant {where} : la dernière réponse (selon « {time_col} ») est conservée. "
-                    f"S'il s'agit de deux personnes différentes (homonymes), ajoutez une colonne ID ou e-mail.")))
+                issues.append(Issue("Avertissement", rows[-1], id_col, (
+                    f"{where} : la dernière réponse (selon « {time_col} ») est conservée.{names_note}")))
             else:
-                issues.append(Issue("Erreur", rows[-1], col, (
-                    f"Étudiant {where} et aucune colonne horodatage pour choisir la réponse à conserver. "
-                    f"S'il s'agit de deux personnes différentes (homonymes), ajoutez une colonne ID ou e-mail.")))
+                issues.append(Issue("Erreur", rows[-1], id_col, (
+                    f"{where} et aucune colonne horodatage pour choisir la réponse à conserver.{names_note}")))
         students.append(kept.student)
     return students, issues
 
 
-def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
-             tolerate_duplicates: bool = False) -> ValidationResult:
+def homonym_notices(students: list[Student]) -> list[Issue]:
+    """Signale les étudiants distincts (numéros différents) qui portent le même nom."""
+    by_name: dict[str, list[Student]] = {}
+    for s in students:
+        if s.name:
+            by_name.setdefault(norm(s.name), []).append(s)
+    return [Issue("Avertissement", None, "", (
+        f"Homonymes : « {group[0].name} » correspond à {len(group)} numéros d'étudiant "
+        f"({', '.join(s.id for s in group)}). Ce sont des étudiants distincts ; ils sont distingués par leur "
+        f"numéro partout dans l'application et les exports."))
+        for group in by_name.values() if len(group) > 1]
+
+
+def validate(path: str | Path, cfg: Config, tolerate_duplicates: bool = False) -> ValidationResult:
     res = ValidationResult(path=str(path))
     try:
         df, sheet = read_table(path)
@@ -294,17 +297,17 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
     res.issues += issues
     res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
     ident = detect_identity(columns)
-    strategies = id_strategies(columns, ident, found.values())
-    res.id_strategies = list(strategies)
-    if not strategies:
-        res.issues.append(Issue("Erreur", 1, "", "Aucune colonne d'identification des étudiants détectée "
-                                                 "(attendu : ID/Code, Nom + Prénom ou e-mail)."))
+    if "id" not in ident:
+        res.issues.append(Issue("Erreur", 1, "", (
+            f"Colonne du numéro d'étudiant introuvable. Les étudiants sont identifiés par leur numéro, jamais "
+            f"par leur nom : ajoutez une colonne « {ID_HEADER} » (aussi reconnus : « N° étudiant », « ID », "
+            f"« Matricule », « Student ID »).")))
         return res
-    res.id_strategy = id_strategy if id_strategy in strategies else res.id_strategies[0]
+    id_col = res.id_column = ident["id"]
     if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
         return res
-    id_cols = strategies[res.id_strategy]
-    info_cols = [ident[k] for k in ("id", "nom", "prenom", "email") if k in ident]
+    name_cols = [ident[k] for k in ("nom", "prenom") if k in ident]
+    info_cols = [ident[k] for k in ("nom", "prenom", "email") if k in ident]
     time_col = ident.get("time")
 
     # --- lignes -------------------------------------------------------------------------
@@ -314,9 +317,11 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
         rown = int(record["__row__"])
         if all(not clean(record[c]) for c in columns):           # ligne entièrement vide
             continue
-        sid = " ".join(clean(record[c]) for c in id_cols).strip()
+        sid = clean_id(record[id_col])
+        name = " ".join(filter(None, (clean(record[c]) for c in name_cols)))
         if not sid:
-            res.issues.append(Issue("Erreur", rown, ", ".join(id_cols), "Identifiant étudiant manquant."))
+            res.issues.append(Issue("Erreur", rown, id_col,
+                                    f"Numéro d'étudiant manquant{f' ({name})' if name else ''}."))
             continue
         prefs, issues = parse_prefs([clean(record[c]) for c in res.choice_columns], res.choice_columns, canon,
                                     sid, rown, tolerate_duplicates)
@@ -324,9 +329,9 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
         if any(i.severity == "Erreur" for i in issues):
             continue
         stamp = pd.to_datetime(record[time_col], errors="coerce", dayfirst=True) if time_col else pd.NaT
-        answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs), stamp, rown))
-    res.students, issues = keep_one_answer_per_student(answers, time_col, id_cols)
-    res.issues += issues
+        answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs, name), stamp, rown))
+    res.students, issues = keep_one_answer_per_student(answers, time_col, id_col)
+    res.issues += issues + homonym_notices(res.students)
     if not res.students and not res.errors:
         res.issues.append(Issue("Erreur", None, "", "Aucun étudiant trouvé dans le fichier."))
 
@@ -341,18 +346,18 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
 
 
 def write_template(path: str | Path, cfg: Config) -> None:
-    """Modèle Excel à remplir (Nom, Prénom, Choix 1..N) + feuille listant les groupes autorisés."""
+    """Modèle Excel à remplir (numéro d'étudiant, Nom, Prénom, Choix 1..N) + feuille des groupes autorisés."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
     wb = Workbook()
     ws = wb.active
     ws.title = "Préférences"
-    ws.append(["Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
+    ws.append([ID_HEADER, "Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
     for c in ws[1]:
         c.font = Font(bold=True)
         c.fill = PatternFill("solid", fgColor="EAF1FB")
-    ws.append(["Dupont", "Marie"] + cfg.group_names[:cfg.n_prefs])
-    for i, w in enumerate([18, 18] + [28] * cfg.n_prefs, 1):
+    ws.append(["12345678", "Dupont", "Marie"] + cfg.group_names[:cfg.n_prefs])
+    for i, w in enumerate([20, 18, 18] + [28] * cfg.n_prefs, 1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = w
     wg = wb.create_sheet("Groupes autorisés")
     wg.append(["Groupe", "Capacité"])
