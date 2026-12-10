@@ -174,7 +174,9 @@ def test_full_flow_run_and_downloads(qapp, win, tmp_path):
     assert wait_for(qapp, lambda: win.state.run is not None)
     run = win.state.run
     assert run.result.ok and run.result.status == "Optimal"
-    assert rp.kpi_card.isVisible() or True
+    assert not rp.kpi_card.isHidden()
+    assert wait_for(qapp, lambda: not rp.is_running())          # le fil d'exécution est libéré
+    assert rp.run_btn.isEnabled() and rp.back_btn.isEnabled() and rp.next_btn.isEnabled()
     assert "terminée" in rp.result_banner.text()
     assert "Démarrage" in rp.logbox.toPlainText()
     xlsx, pdf, zp = tmp_path / "r.xlsx", tmp_path / "s.pdf", tmp_path / "z.zip"
@@ -218,3 +220,43 @@ def test_single_multi_toggle_and_restart(win):
     assert win.stack.currentWidget() is p and p.table.rowCount() == 0 and not p.next_btn.isEnabled()
     p._example()
     assert p.table.rowCount() == 12 and p.next_btn.isEnabled()
+
+
+def test_buttons_locked_while_running_and_close_is_deferred(qapp, win, tmp_path, monkeypatch):
+    from PySide6.QtGui import QCloseEvent
+    from PySide6.QtWidgets import QMessageBox
+    win.go("choice", leave="config")
+    f = tmp_path / "prefs.xlsx"
+    make_prefs_file(f, win.state.cfg, n=40)
+    win.go("data")
+    win.pages["data"].load_file(str(f))
+    win.go("run", leave="prio")
+    rp = win.pages["run"]
+    rp.start()
+    assert rp.is_running()
+    assert not rp.run_btn.isEnabled() and not rp.back_btn.isEnabled() and not rp.next_btn.isEnabled()
+    rp.start()                                          # un second lancement est ignoré
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
+    ev = QCloseEvent()
+    win.closeEvent(ev)
+    assert not ev.isAccepted() and not rp.close_when_done   # fermeture refusée pendant le calcul
+    assert wait_for(qapp, lambda: not rp.is_running())
+    ev = QCloseEvent()
+    win.closeEvent(ev)
+    assert ev.isAccepted()
+
+
+def test_last_configuration_button(win, tmp_path):
+    from ui.state import last_config_path
+    p = win.pages["config"]
+    p.on_enter()
+    assert not p.btn_last.isEnabled()                   # rien de mémorisé
+    p.edit_title.setText("Stages 2027")
+    win.go("choice", leave="config")
+    assert last_config_path().exists() and win.state.notice == ""
+    p._reset()
+    assert p.edit_title.text() != "Stages 2027"
+    p.on_enter()
+    assert p.btn_last.isEnabled()
+    p._load_last()
+    assert p.edit_title.text() == "Stages 2027"

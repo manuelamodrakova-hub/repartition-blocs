@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
 
 from repartition.config import Config, Group, MAX_BLOCS, MAX_PREFS
 from repartition.solver import COST_FUNCTIONS
-from .state import AppState, save_last_config
+from .state import AppState, last_config_path, load_last_config, save_last_config
 from .widgets import Banner, Page
 
 NO_DATE = QDate(2000, 1, 1)
@@ -41,10 +41,14 @@ class ConfigPage(Page):
         self.body.addWidget(self.errors)
         row = QHBoxLayout()
         for text, fn in (("Charger une configuration…", self._load), ("Enregistrer la configuration…", self._save),
-                         ("Exemple", self._example), ("Tout effacer", self._reset)):
+                         ("Dernière configuration", self._load_last), ("Exemple", self._example),
+                         ("Tout effacer", self._reset)):
             b = QPushButton(text)
             b.clicked.connect(fn)
             row.addWidget(b)
+            if fn == self._load_last:
+                self.btn_last = b
+                b.setToolTip("Recharge la configuration utilisée lors de la dernière répartition.")
         row.addStretch()
         self.body.addLayout(row)
         self.body.addStretch()
@@ -263,7 +267,7 @@ class ConfigPage(Page):
     # ------------------------------------------------------------------------ actions
     def leave(self):
         self.state.cfg = self.read_cfg()
-        save_last_config(self.state.cfg)
+        self.state.notice = save_last_config(self.state.cfg)
 
     def _save(self):
         path, _ = QFileDialog.getSaveFileName(self, "Enregistrer la configuration", "configuration.json",
@@ -276,8 +280,17 @@ class ConfigPage(Page):
         if path:
             try:
                 self.load_from_cfg(Config.load(path))
-            except Exception as e:
+            except (OSError, ValueError) as e:
                 QMessageBox.warning(self, "Configuration invalide", f"Impossible de lire ce fichier : {e}")
+
+    def on_enter(self):
+        self.btn_last.setEnabled(last_config_path().exists())
+
+    def _load_last(self):
+        try:
+            self.load_from_cfg(load_last_config())
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Dernière configuration", f"Impossible de la recharger : {e}")
 
     def _example(self):
         self.load_from_cfg(Config.example())

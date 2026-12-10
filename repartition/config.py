@@ -96,6 +96,13 @@ class Config:
         for t in range(self.n_blocs):
             s = self.bloc_starts[t] if t < len(self.bloc_starts) else ""
             e = self.bloc_ends[t] if t < len(self.bloc_ends) else ""
+            try:
+                for d in (s, e):
+                    if d:
+                        date.fromisoformat(d)
+            except ValueError:
+                errs.append(f"{self.bloc_label(t)} : date invalide (format attendu : AAAA-MM-JJ).")
+                continue
             if s and e and e < s:
                 errs.append(f"{self.bloc_label(t)} : la date de fin précède la date de début.")
         if self.cost_function not in COST_FUNCTIONS:
@@ -110,17 +117,48 @@ class Config:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
-        d = dict(d)
-        d["groups"] = [Group(**g) for g in d.get("groups", [])]
-        known = {f for f in cls.__dataclass_fields__}
-        return cls(**{k: v for k, v in d.items() if k in known})
+        """Construit une configuration à partir d'un dictionnaire (JSON).
+
+        Les clés inconnues sont ignorées (compatibilité entre versions) ; une valeur du mauvais type
+        lève `ValueError` avec le nom du champ, plutôt que de produire une configuration incohérente.
+        """
+        if not isinstance(d, dict):
+            raise ValueError("Configuration invalide : un objet JSON est attendu.")
+        cfg = cls()
+        try:
+            cfg.groups = [Group(str(g["name"]), int(g["capacity"])) for g in d.get("groups", [])]
+        except (KeyError, TypeError, ValueError) as e:
+            raise ValueError("Configuration invalide : chaque groupe doit avoir un nom (« name ») et une "
+                             "capacité entière (« capacity »).") from e
+        for key, kind in (("title", str), ("cost_function", str), ("n_blocs", int), ("n_prefs", int),
+                          ("time_limit", int)):
+            if key in d:
+                if isinstance(d[key], bool) or not isinstance(d[key], (str, int, float)):
+                    raise ValueError(f"Configuration invalide : champ « {key} ».")
+                try:
+                    setattr(cfg, key, kind(d[key]))
+                except ValueError as e:
+                    raise ValueError(f"Configuration invalide : champ « {key} ».") from e
+        for key in ("bloc_labels", "bloc_starts", "bloc_ends"):
+            if key in d:
+                if not isinstance(d[key], list):
+                    raise ValueError(f"Configuration invalide : champ « {key} » (liste attendue).")
+                setattr(cfg, key, ["" if v is None else str(v) for v in d[key]])
+        return cfg
 
     def save(self, path: str | Path) -> None:
         Path(path).write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
 
     @classmethod
     def load(cls, path: str | Path) -> "Config":
-        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+        """Lit un fichier JSON ; lève `OSError` (fichier illisible) ou `ValueError` (contenu invalide)."""
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except UnicodeDecodeError as e:
+            raise ValueError("Configuration invalide : le fichier n'est pas un texte UTF-8.") from e
+        except json.JSONDecodeError as e:
+            raise ValueError(f"Configuration invalide : JSON illisible (ligne {e.lineno}).") from e
+        return cls.from_dict(data)
 
 
 @dataclass
@@ -151,5 +189,9 @@ class Priorities:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Priorities":
-        return cls(float(d.get("default_weight", DEFAULT_PRIORITY_WEIGHT)), dict(d.get("weights", {})),
-                   int(d.get("guarantee_rank", 0)))
+        try:
+            return cls(float(d.get("default_weight", DEFAULT_PRIORITY_WEIGHT)),
+                       {str(k): float(v) for k, v in dict(d.get("weights", {})).items()},
+                       int(d.get("guarantee_rank", 0)))
+        except (AttributeError, TypeError, ValueError) as e:
+            raise ValueError("Priorités invalides : poids numériques et rang garanti entier attendus.") from e
