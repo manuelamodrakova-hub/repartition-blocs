@@ -111,8 +111,10 @@ Télécharger → .xlsx*) et passez à l'étape 3.
 
 Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Le fichier doit contenir :
 
-- une colonne **« Numéro d'étudiant »** (aussi reconnus : *N° étudiant*, *ID*, *Matricule*) : c'est elle, et elle
-  seule, qui identifie chaque étudiant. *Nom* et *Prénom* sont recommandés mais ne servent qu'à l'affichage ;
+- une colonne **« Numéro d'étudiant »** (aussi reconnus : *N° étudiant*, *ID*, *Matricule*) : c'est elle qui
+  identifie chaque étudiant ; *Nom* et *Prénom* ne servent alors qu'à l'affichage. **Sans cette colonne**, le fichier
+  reste accepté : l'application génère un numéro à 8 chiffres par étudiant à partir de son nom. Deux lignes au même
+  nom sont alors un seul étudiant, et les noms presque identiques sont signalés (faute de frappe corrigée ?) ;
 - N colonnes de préférences **nommées « Choix 1 », « Choix 2 », … « Choix N »** (les en-têtes de type « 1er
   choix », « Choix 1 [Groupe] » etc. sont aussi reconnus) ;
 - facultatif : une colonne d'horodatage (*Horodateur*, *Timestamp*…).
@@ -139,7 +141,7 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · capacité totale insuffisante · colonne « Numéro d'étudiant » absente · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · capacité totale insuffisante · ni numéro d'étudiant ni nom · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
 | **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
@@ -218,7 +220,8 @@ vous pouvez le recontacter, ou augmenter des capacités et relancer.
 | **Infaisable** avec un rang garanti | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des capacités. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
-| « Colonne du numéro d'étudiant introuvable » | Le fichier n'a pas de colonne de numéro d'étudiant. | Ajouter une colonne « Numéro d'étudiant » (le modèle Excel et le formulaire généré en contiennent une). |
+| « Aucune colonne « Numéro d'étudiant » : un numéro à 8 chiffres a été généré… » | Le fichier n'a pas de numéros : ils sont créés à partir des noms. | On peut continuer. Deux vrais homonymes seraient confondus : dans ce cas, ajouter une colonne « Numéro d'étudiant ». |
+| « Noms très proches : « … » et « … » » | Peut-être la même personne ayant répondu deux fois en corrigeant son nom. | Vérifier ; si c'est la même personne, supprimer la réponse en trop et recharger. |
 | « Homonymes : « … » correspond à 2 numéros d'étudiant » | Deux étudiants différents portent le même nom. | Rien à faire : ils sont distingués par leur numéro. Vérifiez seulement que ce sont bien deux personnes. |
 | « Numéro d'étudiant « … » présent 2 fois… aucune colonne horodatage » | Réponses multiples d'un étudiant impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cocher *Tolérer les doublons*. |

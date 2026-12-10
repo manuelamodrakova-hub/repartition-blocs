@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -64,7 +65,8 @@ class ValidationResult:
     sheet: str = ""
     issues: list[Issue] = field(default_factory=list)
     students: list[Student] = field(default_factory=list)
-    id_column: str = ""            # colonne du numéro d'étudiant
+    id_column: str = ""            # colonne du numéro d'étudiant ("" si les numéros sont générés)
+    generated_ids: bool = False    # pas de colonne de numéro : numéros à 8 chiffres générés par l'application
     choice_columns: list[str] = field(default_factory=list)
     n_rows: int = 0
     raw: pd.DataFrame | None = None
@@ -155,7 +157,7 @@ def clean_id(value) -> str:
 
 
 def check_student_id(sid: str) -> str | None:
-    """Règle de format du numéro d'étudiant propre à l'établissement : À ADAPTER.
+    r"""Règle de format du numéro d'étudiant propre à l'établissement : À ADAPTER.
 
     Reçoit le numéro déjà nettoyé (texte, sans espaces) ; retourne None s'il est acceptable, sinon
     une courte phrase expliquant le format attendu (elle est affichée à l'organisateur, avec la ligne).
@@ -165,6 +167,47 @@ def check_student_id(sid: str) -> str | None:
             return "8 chiffres attendus"
     """
     return None
+
+
+def generated_id(key: str, taken: dict[str, str]) -> str:
+    """Numéro à 8 chiffres pour un étudiant sans numéro, unique dans `taken` (nom normalisé -> numéro).
+
+    Le numéro est pseudo-aléatoire mais tiré du nom (empreinte SHA-256) : le même fichier redonne les
+    mêmes numéros à chaque validation, sinon les priorités enregistrées par numéro seraient perdues dès
+    qu'on recharge le fichier. C'est le seul endroit où le nom sert à identifier un étudiant.
+    """
+    k = norm(key)
+    if k not in taken:
+        used = set(taken.values())
+        n = int(hashlib.sha256(k.encode("utf-8")).hexdigest(), 16) % 90_000_000
+        while str(10_000_000 + n) in used:                   # collision : numéro suivant
+            n = (n + 1) % 90_000_000
+        taken[k] = str(10_000_000 + n)
+    return taken[k]
+
+
+def similar_name_notices(students: list[Student], threshold: float = 0.86) -> list[Issue]:
+    """Signale les noms presque identiques : peut-être un même étudiant qui a répondu deux fois en
+    corrigeant l'orthographe de son nom (l'ordre des mots est ignoré : « Julie Martin » = « Martin Julie »)."""
+    keyed = []
+    for s in students:
+        if s.name:
+            key = " ".join(sorted(norm(s.name).split()))
+            letters = 0                                      # ensemble des caractères, replié sur 64 bits
+            for c in key:
+                letters |= 1 << (ord(c) % 64)
+            keyed.append((key, letters, s))
+    out = []
+    for i, (a, la, sa) in enumerate(keyed):
+        for b, lb, sb in keyed[i + 1:]:
+            # filtre rapide : deux noms proches ont presque les mêmes caractères et la même longueur
+            if (la ^ lb).bit_count() > 4 or abs(len(a) - len(b)) > 3:
+                continue
+            if difflib.SequenceMatcher(None, a, b).ratio() >= threshold:
+                out.append(Issue("Avertissement", None, "", (
+                    f"Noms très proches : « {sa.name} » et « {sb.name} ». Ils sont comptés comme deux étudiants ; "
+                    f"s'il s'agit de la même personne qui a corrigé son nom, supprimez la réponse en trop.")))
+    return out
 
 
 def detect_identity(columns: list[str]) -> dict[str, str]:
@@ -250,7 +293,7 @@ class _Answer:
 
 
 def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
-                                id_col: str) -> tuple[list[Student], list[Issue]]:
+                                id_col: str, by_name: bool = False) -> tuple[list[Student], list[Issue]]:
     """Un même numéro d'étudiant sur plusieurs lignes : c'est le même étudiant qui a répondu plusieurs fois.
 
     La réponse la plus récente est gardée si un horodatage existe (avertissement), sinon c'est une
@@ -264,7 +307,8 @@ def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
         kept = group[0]
         if len(group) > 1:
             rows = [a.row for a in group]
-            where = f"Numéro d'étudiant « {sid} » présent {len(group)} fois (lignes {', '.join(map(str, rows))})"
+            who = f"Étudiant « {group[0].student.name or sid} »" if by_name else f"Numéro d'étudiant « {sid} »"
+            where = f"{who} présent {len(group)} fois (lignes {', '.join(map(str, rows))})"
             names = list({norm(a.student.name): a.student.name for a in group if a.student.name}.values())
             names_note = (f" Noms saisis : {' / '.join(names)} ; si ce sont deux personnes, l'une d'elles s'est "
                           f"trompée de numéro.") if len(names) > 1 else ""
@@ -310,16 +354,20 @@ def validate(path: str | Path, cfg: Config, tolerate_duplicates: bool = False) -
     res.issues += issues
     res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
     ident = detect_identity(columns)
-    if "id" not in ident:
+    name_cols = [ident[k] for k in ("nom", "prenom") if k in ident]
+    id_col = res.id_column = ident.get("id", "")
+    # sans colonne de numéro, un numéro est généré à partir du nom (à défaut : de l'e-mail)
+    key_cols = name_cols or ([ident["email"]] if "email" in ident else [])
+    if not id_col and not key_cols:
         res.issues.append(Issue("Erreur", 1, "", (
-            f"Colonne du numéro d'étudiant introuvable. Les étudiants sont identifiés par leur numéro, jamais "
-            f"par leur nom : ajoutez une colonne « {ID_HEADER} » (aussi reconnus : « N° étudiant », « ID », "
-            f"« Matricule », « Student ID »).")))
+            f"Impossible d'identifier les étudiants : ni colonne « {ID_HEADER} » (aussi reconnus : « N° étudiant », "
+            f"« ID », « Matricule », « Student ID »), ni colonnes « Nom » / « Prénom ».")))
         return res
-    id_col = res.id_column = ident["id"]
+    res.generated_ids = not id_col
     if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
         return res
-    name_cols = [ident[k] for k in ("nom", "prenom") if k in ident]
+    key_col = ", ".join(key_cols)
+    generated: dict[str, str] = {}
     info_cols = [ident[k] for k in ("nom", "prenom", "email") if k in ident]
     time_col = ident.get("time")
 
@@ -330,25 +378,41 @@ def validate(path: str | Path, cfg: Config, tolerate_duplicates: bool = False) -
         rown = int(record["__row__"])
         if all(not clean(record[c]) for c in columns):           # ligne entièrement vide
             continue
-        sid = clean_id(record[id_col])
         name = " ".join(filter(None, (clean(record[c]) for c in name_cols)))
-        if not sid:
-            res.issues.append(Issue("Erreur", rown, id_col,
-                                    f"Numéro d'étudiant manquant{f' ({name})' if name else ''}."))
-            continue
-        if (problem := check_student_id(sid)):
-            res.issues.append(Issue("Erreur", rown, id_col, (
-                f"Numéro d'étudiant « {sid} » invalide{f' ({name})' if name else ''} : {problem}.")))
-            continue
+        if res.generated_ids:
+            key = " ".join(filter(None, (clean(record[c]) for c in key_cols)))
+            if not key:
+                res.issues.append(Issue("Erreur", rown, key_col, "Nom de l'étudiant manquant."))
+                continue
+            sid, who = generated_id(key, generated), key
+        else:
+            sid = who = clean_id(record[id_col])
+            if not sid:
+                res.issues.append(Issue("Erreur", rown, id_col,
+                                        f"Numéro d'étudiant manquant{f' ({name})' if name else ''}."))
+                continue
+            if (problem := check_student_id(sid)):
+                res.issues.append(Issue("Erreur", rown, id_col, (
+                    f"Numéro d'étudiant « {sid} » invalide{f' ({name})' if name else ''} : {problem}.")))
+                continue
         prefs, issues = parse_prefs([clean(record[c]) for c in res.choice_columns], res.choice_columns, canon,
-                                    sid, rown, tolerate_duplicates)
+                                    who, rown, tolerate_duplicates)
         res.issues += issues
         if any(i.severity == "Erreur" for i in issues):
             continue
         stamp = pd.to_datetime(record[time_col], errors="coerce", dayfirst=True) if time_col else pd.NaT
         answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs, name), stamp, rown))
-    res.students, issues = keep_one_answer_per_student(answers, time_col, id_col)
-    res.issues += issues + homonym_notices(res.students)
+    res.students, issues = keep_one_answer_per_student(answers, time_col, id_col or key_col, by_name=res.generated_ids)
+    res.issues += issues
+    if res.generated_ids:
+        if res.students:
+            res.issues.append(Issue("Avertissement", 1, "", (
+                f"Aucune colonne « {ID_HEADER} » : un numéro à 8 chiffres a été généré pour chaque étudiant à partir "
+                f"de « {key_col} ». Deux lignes portant le même nom sont donc traitées comme le même étudiant, et "
+                f"deux vrais homonymes ne peuvent pas être distingués : ajoutez une colonne de numéros si possible.")))
+        res.issues += similar_name_notices(res.students)
+    else:
+        res.issues += homonym_notices(res.students)
     if not res.students and not res.errors:
         res.issues.append(Issue("Erreur", None, "", "Aucun étudiant trouvé dans le fichier."))
 

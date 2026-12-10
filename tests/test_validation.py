@@ -110,14 +110,53 @@ def test_duplicate_student_keeps_latest_with_timestamp(tmp_path):
 def test_missing_id_column(tmp_path):
     p = make_xlsx(tmp_path, ["Choix 1", "Choix 2", "Choix 3"], [["ORL", "Chirurgie", "Pédiatrie"]])
     r = validate(p, CFG)
-    assert not r.ok and "numéro d'étudiant introuvable" in r.errors[0].message
+    assert not r.ok and "Impossible d'identifier les étudiants" in r.errors[0].message
 
 
-def test_names_alone_do_not_identify_students(tmp_path):
-    p = make_xlsx(tmp_path, ["Nom", "Prénom", "Adresse e-mail"] + H[3:],
-                  [["A", "B", "a@x.ch", "ORL", "Chirurgie", "Pédiatrie"]])
+NH = ["Horodateur", "Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"]
+PREFS = ["ORL", "Chirurgie", "Pédiatrie"]
+
+
+def test_without_number_column_numbers_are_generated(tmp_path):
+    p = make_xlsx(tmp_path, NH[1:], [["Dupont", "Marie"] + PREFS, ["Martin", "Luc"] + PREFS, ["Roy", "Anne"] + PREFS])
     r = validate(p, CFG)
-    assert not r.ok and "numéro d'étudiant introuvable" in r.errors[0].message
+    assert r.ok and r.generated_ids and r.id_column == ""
+    ids = [s.id for s in r.students]
+    assert len(set(ids)) == 3 and all(len(i) == 8 and i.isdigit() and i[0] != "0" for i in ids)
+    assert [s.name for s in r.students] == ["Dupont Marie", "Martin Luc", "Roy Anne"]
+    assert len(r.warnings) == 1 and "numéro à 8 chiffres a été généré" in r.warnings[0].message
+    assert [s.id for s in validate(p, CFG).students] == ids          # stables : les priorités restent valables
+
+
+def test_generated_numbers_same_name_is_a_duplicate_answer(tmp_path):
+    rows = [[datetime(2026, 10, 1), "Dupont", "Marie"] + PREFS, [datetime(2026, 10, 5), "DUPONT", " marie"] + PREFS[::-1]]
+    r = validate(make_xlsx(tmp_path, NH, rows), CFG)
+    assert r.ok and len(r.students) == 1 and r.students[0].prefs == PREFS[::-1]
+    assert any("Étudiant « Dupont Marie » présent 2 fois" in w.message and "conservée" in w.message for w in r.warnings)
+    r = validate(make_xlsx(tmp_path, NH[1:], [x[1:] for x in rows], name="nostamp.xlsx"), CFG)
+    assert not r.ok and "présent 2 fois" in r.errors[0].message   # sans horodatage : impossible de choisir
+
+
+def test_generated_numbers_flag_similar_names(tmp_path):
+    rows = [["Dupont", "Marie"] + PREFS, ["Dupond", "Marie"] + PREFS, ["Marie", "Dupont-"] + PREFS, ["Roy", "Anne"] + PREFS]
+    r = validate(make_xlsx(tmp_path, NH[1:], rows), CFG)
+    close = [w.message for w in r.warnings if "Noms très proches" in w.message]
+    assert r.ok and len(r.students) == 4 and len(close) == 3 and not any("Roy" in m for m in close)
+
+
+def test_generated_numbers_still_check_preferences(tmp_path):
+    rows = [["Dupont", "Marie", "ORL", None, "Pédiatrie"], ["Roy", "Anne", "ORL", "ORL", "Pédiatrie"],
+            [None, None] + PREFS]
+    r = validate(make_xlsx(tmp_path, NH[1:], rows), CFG)
+    msgs = [e.message for e in r.errors]
+    assert not r.ok and "Choix manquant (Dupont Marie)." in msgs and any("Doublon" in m for m in msgs)
+    assert "Nom de l'étudiant manquant." in msgs
+
+
+def test_generated_number_collisions_are_resolved():
+    from repartition import validation
+    taken = {"x": validation.generated_id("Dupont Marie", {})}       # numéro déjà pris par un autre
+    assert validation.generated_id("Dupont Marie", taken) != taken["x"]
 
 
 def test_missing_student_number_in_a_row(tmp_path):

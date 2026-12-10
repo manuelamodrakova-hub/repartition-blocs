@@ -88,7 +88,9 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 | Fichier illisible ou vide / aucun étudiant | Erreur |
 | Colonnes « Choix 1…N » manquantes | Erreur |
 | Colonnes de choix au-delà de N | Avertissement (ignorées) |
-| Aucune colonne de numéro d'étudiant (même si Nom et Prénom existent) | Erreur |
+| Aucune colonne de numéro d'étudiant, mais Nom / Prénom présents | Avertissement : un numéro à 8 chiffres est généré par étudiant, à partir du nom (stable d'un chargement à l'autre) ; même nom = même étudiant |
+| Numéros générés : noms très proches (« Dupont Marie » / « Dupond Marie ») | Avertissement (réponse corrigée possible) ; comptés comme deux étudiants |
+| Ni numéro d'étudiant ni nom | Erreur |
 | Numéro d'étudiant vide | Erreur (ligne ignorée) |
 | Numéro d'étudiant au mauvais format | Erreur, si une règle est définie dans `check_student_id` (`repartition/validation.py`) ; aucune règle par défaut |
 | Choix vide | Erreur |
