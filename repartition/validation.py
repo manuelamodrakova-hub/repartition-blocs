@@ -336,4 +336,7 @@ def write_template(path: str | Path, cfg: Config) -> None:
     for g in cfg.groups:
         wg.append([g.name, g.capacity])
     wg.column_dimensions["A"].width = 50
+    from .export_excel import literal_text
+    for sheet in (ws, wg):
+        literal_text(sheet)
     wb.save(path)
