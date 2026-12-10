@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import tempfile
+import traceback
 from datetime import date
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from repartition import pipeline, stats
@@ -27,7 +28,8 @@ class Worker(QObject):
         try:
             cfg, students, prio, source = self.args
             self.finished.emit(pipeline.run(cfg, students, prio, source, log=self.log.emit))
-        except Exception as e:                       # erreur inattendue : remontée à l'interface
+        except Exception as e:                       # erreur inattendue : remontée à l'interface, avec sa trace
+            e.details = traceback.format_exc()
             self.finished.emit(e)
 
 
@@ -43,6 +45,8 @@ class RunPage(Page):
         self.next_btn.clicked.connect(self.restart_requested.emit)
         self.state = state
         self._thread: QThread | None = None
+        self._worker: Worker | None = None
+        self.close_when_done = False            # la fenêtre a été fermée pendant un calcul
         # --- résumé
         f, lay = card()
         self.summary = QLabel()
@@ -112,7 +116,7 @@ class RunPage(Page):
 
     def start(self):
         st = self.state
-        if not (st.validation and st.validation.ok):
+        if self.is_running() or not (st.validation and st.validation.ok):
             return
         errs = st.priorities.validate(st.cfg) if st.priorities.weights else []
         if errs:
@@ -122,31 +126,48 @@ class RunPage(Page):
         self.result_banner.set("", "ok")
         self.kpi_card.setVisible(False)
         self.saved.set("", "ok")
-        self.run_btn.setEnabled(False)
-        self.back_btn.setEnabled(False)
-        self.progress.setRange(0, 0)                      # indéterminé
-        self._thread = QThread()
+        self._set_busy(True)
+        self._thread = QThread(self)
         self._worker = Worker(st.cfg, st.validation.students, st.priorities, st.source_path)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.log.connect(self.logbox.appendPlainText)
         self._worker.finished.connect(self._done)
         self._worker.finished.connect(self._thread.quit)
+        self._worker.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._thread_finished)
         self._thread.start()
 
+    def is_running(self) -> bool:
+        return self._thread is not None
+
+    def _set_busy(self, busy: bool):
+        """Pendant un calcul, rien ne doit modifier l'état partagé : tous les boutons sont bloqués."""
+        for b in (self.run_btn, self.back_btn, self.next_btn):
+            b.setEnabled(not busy)
+        self.progress.setRange(0, 0 if busy else 1)          # (0, 0) = indéterminé
+
+    def _thread_finished(self):
+        """Le fil est réellement terminé : on peut le libérer, et fermer si l'utilisateur l'avait demandé."""
+        thread, self._thread, self._worker = self._thread, None, None
+        thread.deleteLater()
+        if self.close_when_done:
+            self.window().close()
+            QApplication.instance().quit()
+
     def _done(self, out):
-        self.progress.setRange(0, 1)
+        self._set_busy(False)
         self.progress.setValue(1 if not isinstance(out, Exception) and out.result.ok else 0)
-        self.run_btn.setEnabled(True)
-        self.back_btn.setEnabled(True)
         self.finish(out)
 
     def finish(self, out):
         if isinstance(out, Exception):
-            self.logbox.appendPlainText(f"ERREUR INATTENDUE : {out}")
+            self.logbox.appendPlainText(f"ERREUR INATTENDUE : {out}\n{getattr(out, 'details', '')}")
             self.result_banner.set(f"❌ <b>Erreur inattendue</b> : {out}", "bad")
             return
         self.state.run = out
+        if self.state.notice:
+            self.logbox.appendPlainText(f"Avertissement : {self.state.notice}")
         r = out.result
         if not r.ok:
             self.result_banner.set(f"❌ <b>{r.status}</b><br>{r.message}", "bad")

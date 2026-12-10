@@ -43,12 +43,13 @@ Configuration ─► Choix ─► (Formulaire Google) ─► Données ─► Pri
 capacités ≥ 1 ; préférences ≤ nombre de groupes ; blocs ≤ groupes ; date de fin ≥ date de début ;
 fonction de coût connue. Les messages d'erreur s'affichent dans l'interface et bloquent le bouton *Continuer*.
 
-**Persistance** : enregistrement/chargement en JSON ; la dernière configuration valide est mémorisée dans
+**Persistance** : enregistrement/chargement en JSON (un fichier illisible ou d'un mauvais type est refusé avec le nom
+du champ fautif) ; l'application démarre vierge ; la dernière configuration utilisée est mémorisée dans
 `last_config.json` (Windows `%APPDATA%\RepartitionBlocs`, macOS `~/Library/Application Support/RepartitionBlocs`,
 Linux `~/.config/RepartitionBlocs` ; remplaçable par la variable d'environnement `REPARTITION_APPDATA`).
 
 Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs) ou « Plusieurs blocs » ; onglets
-*General* et *Personalisation* ; boutons *Charger une configuration…*, *Enregistrer la configuration…*, *Exemple*,
+*General* et *Personalisation* ; boutons *Charger une configuration…*, *Enregistrer la configuration…*, *Dernière configuration*, *Exemple*,
 *Tout effacer*.
 
 ### 2.2 Générateur de formulaire Google (`repartition/forms_gen.py`, `ui/page_form.py`)

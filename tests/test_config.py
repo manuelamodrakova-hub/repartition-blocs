@@ -70,3 +70,40 @@ def test_priorities_guarantee_validation_and_roundtrip():
     assert p.validate(cfg) == []
     assert Priorities.from_dict(p.to_dict()).guarantee_rank == 2
     assert Priorities.from_dict({"weights": {}}).guarantee_rank == 0     # anciennes archives
+
+
+def test_from_dict_rejects_wrong_types_with_field_name():
+    import pytest
+    from repartition.config import Config
+    ok = Config.example().to_dict()
+    assert Config.from_dict(ok).validate() == []
+    assert Config.from_dict({**ok, "inconnu": 1}).validate() == []          # clé inconnue ignorée
+    for bad, word in (([1, 2], "objet JSON"), ({**ok, "groups": [{"name": "A"}]}, "groupe"),
+                      ({**ok, "groups": [{"name": "A", "capacity": "beaucoup"}]}, "groupe"),
+                      ({**ok, "n_blocs": "deux"}, "n_blocs"), ({**ok, "n_prefs": [3]}, "n_prefs"),
+                      ({**ok, "time_limit": True}, "time_limit"), ({**ok, "bloc_labels": "x"}, "bloc_labels")):
+        with pytest.raises(ValueError, match=word):
+            Config.from_dict(bad)
+
+
+def test_load_reports_unreadable_json(tmp_path):
+    import pytest
+    from repartition.config import Config
+    p = tmp_path / "c.json"
+    p.write_text("{pas du json", encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON illisible"):
+        Config.load(p)
+    with pytest.raises(OSError):
+        Config.load(tmp_path / "absent.json")
+
+
+def test_invalid_date_is_a_validation_error_not_a_crash():
+    c = good(); c.bloc_starts = ["22/02/2027"]
+    assert any("date invalide" in e for e in c.validate())
+
+
+def test_priorities_from_dict_rejects_bad_weights():
+    import pytest
+    from repartition.config import Priorities
+    with pytest.raises(ValueError):
+        Priorities.from_dict({"weights": {"a": "fort"}})

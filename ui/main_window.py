@@ -1,7 +1,7 @@
 """Fenêtre principale : barre d'étapes + pages."""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QMainWindow, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget
 
 from .page_choice import ChoicePage
 from .page_config import ConfigPage
@@ -58,6 +58,25 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(page)
         self.steps.set_current(STEP_OF[name])
         page.on_enter()
+
+    def closeEvent(self, event) -> None:
+        """Le solveur ne peut pas être interrompu : on attend sa fin plutôt que de détruire un fil actif."""
+        run = self.pages["run"]
+        if not run.is_running():
+            event.accept()
+            return
+        event.ignore()
+        if run.close_when_done:
+            return
+        answer = QMessageBox.question(
+            self, "Calcul en cours",
+            "Une répartition est en cours de calcul. Quitter quand même ?\n\n"
+            "Le résultat sera perdu ; l'application se fermera dès que le solveur s'arrêtera "
+            "(au plus tard à la limite de temps).")
+        if answer == QMessageBox.Yes:
+            run.close_when_done = True
+            QApplication.instance().setQuitOnLastWindowClosed(False)   # quitter seulement à la fin du calcul
+            self.hide()
 
     def restart(self) -> None:
         self.state.reset_all()
