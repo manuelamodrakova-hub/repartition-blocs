@@ -111,10 +111,8 @@ Télécharger → .xlsx*) et passez à l'étape 3.
 
 Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Le fichier doit contenir :
 
-- une colonne **« Numéro d'étudiant »** (aussi reconnus : *N° étudiant*, *ID*, *Matricule*) : c'est elle qui
-  identifie chaque étudiant ; *Nom* et *Prénom* ne servent alors qu'à l'affichage. **Sans cette colonne**, le fichier
-  reste accepté : l'application génère un numéro à 8 chiffres par étudiant à partir de son nom. Deux lignes au même
-  nom sont alors un seul étudiant, et les noms presque identiques sont signalés (faute de frappe corrigée ?) ;
+- une colonne **« Adresse e-mail »** : c'est elle qui identifie chaque étudiant (Google Forms l'ajoute
+  automatiquement). *Nom* et *Prénom* sont recommandés : ce sont eux que l'application affiche ;
 - N colonnes de préférences **nommées « Choix 1 », « Choix 2 », … « Choix N »** (les en-têtes de type « 1er
   choix », « Choix 1 [Groupe] » etc. sont aussi reconnus) ;
 - facultatif : une colonne d'horodatage (*Horodateur*, *Timestamp*…).
@@ -129,9 +127,9 @@ Les lignes d'en-tête peuvent être précédées de quelques lignes vides ; la p
 
 Cliquez **Parcourir…** ou glissez-déposez le fichier dans la zone prévue. Il est **immédiatement validé**. Deux réglages :
 
-- **Réponses multiples** : un étudiant qui répond deux fois (par exemple pour corriger son nom) garde le même
-  numéro : seule sa dernière réponse compte. Deux étudiants de même nom ont des numéros différents et restent
-  distincts ; ils apparaissent partout sous la forme « Nom Prénom (numéro) ».
+- **Réponses multiples** : un étudiant qui répond deux fois (par exemple pour corriger son nom) garde la même
+  adresse e-mail : seule sa dernière réponse compte, et un avertissement le signale. Deux étudiants de même nom
+  ont des adresses différentes et restent distincts.
 - **Tolérer les doublons de choix** : si une personne a mis le même groupe deux fois, par défaut c'est une
   **erreur** ; cochée, c'est un avertissement et la deuxième occurrence est **ignorée**.
 
@@ -141,8 +139,8 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · capacité totale insuffisante · ni numéro d'étudiant ni nom · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
-| **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · capacité totale insuffisante · colonne « Adresse e-mail » absente · adresse e-mail manquante | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · même adresse e-mail sur plusieurs lignes (la dernière réponse est gardée) | On peut continuer. |
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
 
@@ -164,7 +162,7 @@ Par défaut, **tout le monde est traité de la même façon** (liste vide). Cett
   s'arrête et indique quels groupes sont surdemandés. Avec plusieurs blocs, le rang garanti doit être au moins égal au
   nombre de blocs.
 - **Ajouter** : tapez dans le champ de recherche (le nom se complète), puis *Ajouter*.
-- **Coller une liste…** : un numéro d'étudiant par ligne (un nom est accepté s'il n'est porté que par un étudiant).
+- **Coller une liste…** : une adresse e-mail par ligne (un nom est accepté s'il n'est porté que par un étudiant).
 - Le **poids** de chaque étudiant se règle individuellement dans le tableau (1 à 100).
 - *Retirer la sélection*, *Vider la liste*.
 
@@ -219,11 +217,9 @@ vous pouvez le recontacter, ou augmenter des capacités et relancer.
 | **Infaisable** après le calcul | Rare sans rang garanti : capacités totales insuffisantes, ou plus de blocs que de groupes. | Augmenter des capacités ou réduire le nombre de blocs. |
 | **Infaisable** avec un rang garanti | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des capacités. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
+| « Colonne de l'adresse e-mail introuvable » | Le fichier n'a pas de colonne d'adresse e-mail. | Ajouter une colonne « Adresse e-mail » (le modèle Excel en contient une ; Google Forms l'ajoute lui-même). |
+| « « … » a répondu 2 fois (lignes …) : seule la réponse de la ligne … est conservée » | La même adresse e-mail apparaît sur plusieurs lignes. | Rien à faire si la dernière réponse est la bonne ; sinon supprimer les lignes en trop et recharger. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
-| « Aucune colonne « Numéro d'étudiant » : un numéro à 8 chiffres a été généré… » | Le fichier n'a pas de numéros : ils sont créés à partir des noms. | On peut continuer. Deux vrais homonymes seraient confondus : dans ce cas, ajouter une colonne « Numéro d'étudiant ». |
-| « Noms très proches : « … » et « … » » | Peut-être la même personne ayant répondu deux fois en corrigeant son nom. | Vérifier ; si c'est la même personne, supprimer la réponse en trop et recharger. |
-| « Homonymes : « … » correspond à 2 numéros d'étudiant » | Deux étudiants différents portent le même nom. | Rien à faire : ils sont distingués par leur numéro. Vérifiez seulement que ce sont bien deux personnes. |
-| « Numéro d'étudiant « … » présent 2 fois… aucune colonne horodatage » | Réponses multiples d'un étudiant impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cocher *Tolérer les doublons*. |
 | Fichier `.xls` non lu | Ancien format Excel. | *Enregistrer sous* → `.xlsx`. |
 | Windows/Mac bloque le lancement | Application non signée. | Voir « Démarrer l'application ». |

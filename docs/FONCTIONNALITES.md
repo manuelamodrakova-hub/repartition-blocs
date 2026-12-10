@@ -73,11 +73,11 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 - *Ligne d'en-tête* : parmi les 10 premières lignes, celle qui contient le plus de colonnes de choix.
 - *Colonnes de choix* : « Choix 1 », « 1er choix », « 2ème choix », « Choice 3 », « Préférence 4 », « Rang 5 »,
   « Choix 1 [Groupe] », ou simple numéro.
-- *Identité* : les étudiants sont identifiés **uniquement par leur numéro d'étudiant** (colonne obligatoire :
-  `Numéro d'étudiant`, `N° étudiant`, `ID`, `Matricule`, `Student ID`…). `Nom` + `Prénom` (ou `last name` +
-  `first name`) et `e-mail` ne servent qu'à l'affichage (« Nom Prénom (numéro) ») ; l'horodatage (`Horodateur`,
-  `Timestamp`, `Heure de fin`…) départage les réponses multiples. Priorités, résultats et exports sont indexés par
-  le numéro.
+- *Identité* : les étudiants sont identifiés **uniquement par leur adresse e-mail** (colonne obligatoire, comparée
+  sans tenir compte de la casse). L'application en tire un identifiant interne à 8 chiffres (empreinte de l'adresse,
+  stable d'un chargement à l'autre) qui indexe priorités, résultats et exports. `Nom` + `Prénom` (ou `last name` +
+  `first name`) ne servent qu'à l'affichage ; l'horodatage (`Horodateur`, `Timestamp`, `Heure de fin`…) départage
+  les réponses multiples.
 - *Noms de groupes* : comparés **sans tenir compte de la casse, des accents et des espaces multiples** ; suggestion
   « Vouliez-vous dire … ? » (proximité ≥ 0,6) en cas de faute.
 
@@ -88,16 +88,13 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 | Fichier illisible ou vide / aucun étudiant | Erreur |
 | Colonnes « Choix 1…N » manquantes | Erreur |
 | Colonnes de choix au-delà de N | Avertissement (ignorées) |
-| Aucune colonne de numéro d'étudiant, mais Nom / Prénom présents | Avertissement : un numéro à 8 chiffres est généré par étudiant, à partir du nom (stable d'un chargement à l'autre) ; même nom = même étudiant |
-| Numéros générés : noms très proches (« Dupont Marie » / « Dupond Marie ») | Avertissement (réponse corrigée possible) ; comptés comme deux étudiants |
-| Ni numéro d'étudiant ni nom | Erreur |
-| Numéro d'étudiant vide | Erreur (ligne ignorée) |
-| Numéro d'étudiant au mauvais format | Erreur, si une règle est définie dans `check_student_id` (`repartition/validation.py`) ; aucune règle par défaut |
+| Aucune colonne d'adresse e-mail (même si Nom et Prénom existent) | Erreur |
+| Adresse e-mail vide | Erreur (ligne ignorée) |
 | Choix vide | Erreur |
 | Groupe inconnu | Erreur (+ suggestion) |
 | Doublon de choix dans une ligne | Erreur, ou Avertissement si « tolérer » est coché (doublon ignoré) |
-| Même numéro d'étudiant sur plusieurs lignes (y compris avec un nom orthographié différemment) | Un seul étudiant : avertissement si horodatage (dernière réponse gardée, noms différents signalés) ; Erreur sinon |
-| Homonymes : même nom, numéros différents | Étudiants distincts ; avertissement d'information |
+| Même adresse e-mail sur plusieurs lignes (y compris avec un nom orthographié différemment) | Un seul étudiant : avertissement, la dernière réponse est gardée (la plus récente selon l'horodatage, sinon la dernière ligne) |
+| Homonymes : même nom, adresses différentes | Étudiants distincts, sans message |
 | Capacité totale < nombre d'étudiants | Erreur |
 | Lignes entièrement vides | Ignorées silencieusement |
 
@@ -107,7 +104,7 @@ feuille « Groupes autorisés » (nom + capacité).
 ### 2.4 Priorités (`repartition/config.py::Priorities`, `ui/page_priorities.py`)
 
 - Liste **vide par défaut**. Chaque étudiant prioritaire a un **poids** (1 à 100 ; défaut 3).
-- Ajout par recherche avec complétion (sous-chaîne, insensible à la casse) ou *Coller une liste…* (un numéro d'étudiant
+- Ajout par recherche avec complétion (sous-chaîne, insensible à la casse) ou *Coller une liste…* (une adresse e-mail
   par ligne ; un nom est accepté s'il n'est porté que par un étudiant). Poids individuels modifiables ; *Appliquer à toute la liste*, *Retirer la sélection*, *Vider la liste*.
 - Effet : le coût de tous les choix de l'étudiant est multiplié par son poids (voir [ALGORITHME.md §5.1](ALGORITHME.md)).
 - **Rang garanti** (facultatif, 0 = aucune garantie) : contrainte stricte « chaque prioritaire obtient, à chaque bloc,

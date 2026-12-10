@@ -35,7 +35,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
     ws = wb.active
     ws.title = "Vue étudiants"
     info_cols = run.info_columns
-    header = ["Numéro d'étudiant"] + info_cols
+    header = ["Identifiant"] + info_cols
     header += ["Prioritaire"]
     for t in range(T):
         header += [cfg.bloc_title(t), f"Rang {cfg.bloc_label(t)}"]

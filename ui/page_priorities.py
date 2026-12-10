@@ -87,24 +87,26 @@ class PrioritiesPage(Page):
 
     # ---------------------------------------------------------------------------- données
     def students(self) -> dict[str, Student]:
-        """Étudiants du fichier validé, par numéro d'étudiant."""
+        """Étudiants du fichier validé, par identifiant interne."""
         res = self.state.validation
         return {s.id: s for s in res.students} if res and res.ok else {}
 
+    @staticmethod
+    def shown(s: Student) -> str:
+        """Libellé d'un étudiant dans cette page : « Nom Prénom (e-mail) », sans ambiguïté entre homonymes."""
+        return f"{s.name} ({s.email})" if s.name and s.email else s.label
+
     def resolve(self, text: str) -> str | None:
-        """Numéro d'étudiant désigné par `text` : un numéro, un libellé « Nom (numéro) » ou un nom non ambigu."""
-        students = self.students()
-        text = text.strip()
-        if text in students:
-            return text
+        """Identifiant de l'étudiant désigné par `text` : une adresse e-mail, un libellé ou un nom non ambigu."""
         key = norm(text)
-        hits = [s.id for s in students.values() if key in (norm(s.label), norm(s.name))]
+        hits = [s.id for s in self.students().values()
+                if key in (norm(s.email), norm(self.shown(s)), norm(s.name))]
         return hits[0] if len(hits) == 1 else None
 
     def on_enter(self):
         ids = self.students()
         self.search.clear()
-        self.search.addItems([s.label for s in ids.values()])
+        self.search.addItems([self.shown(s) for s in ids.values()])
         self.search.setCurrentIndex(-1)
         self.weight.setValue(self.state.priorities.default_weight)
         self.guarantee.setValue(self.state.priorities.guarantee_rank)
@@ -122,8 +124,8 @@ class PrioritiesPage(Page):
         r = self.table.rowCount()
         self.table.insertRow(r)
         student = self.students().get(sid)
-        it = QTableWidgetItem(student.label if student else sid)
-        it.setData(Qt.UserRole, sid)                    # la priorité est enregistrée sous le numéro d'étudiant
+        it = QTableWidgetItem(self.shown(student) if student else sid)
+        it.setData(Qt.UserRole, sid)                    # la priorité est enregistrée sous l'identifiant interne
         self.table.setItem(r, 0, it)
         sp = QDoubleSpinBox()
         sp.setRange(1.0, 100.0)
@@ -143,7 +145,7 @@ class PrioritiesPage(Page):
 
     # ---------------------------------------------------------------------------- actions
     def add_ids(self, ids: list[str]) -> tuple[int, list[str]]:
-        """Ajoute des étudiants désignés par numéro (ou par nom s'il est unique) ; retourne (nb ajoutés, inconnus)."""
+        """Ajoute des étudiants désignés par e-mail (ou par nom s'il est unique) ; retourne (nb ajoutés, inconnus)."""
         have = set(self.current())
         added, unknown = 0, []
         for text in ids:
@@ -165,7 +167,7 @@ class PrioritiesPage(Page):
         added, unknown = self.add_ids([text])
         if unknown:
             self.msg.set(f"« {unknown[0]} » ne désigne pas un étudiant unique du fichier : "
-                         f"utilisez le numéro d'étudiant.", "bad")
+                         f"utilisez son adresse e-mail.", "bad")
         else:
             self.msg.set("", "info")
         self.search.setCurrentIndex(-1)
@@ -175,7 +177,7 @@ class PrioritiesPage(Page):
         dlg = QDialog(self)
         dlg.setWindowTitle("Coller une liste d'étudiants")
         lay = QVBoxLayout(dlg)
-        lay.addWidget(QLabel("Un étudiant par ligne : numéro d'étudiant (ou nom, s'il n'est porté que par un étudiant) :"))
+        lay.addWidget(QLabel("Un étudiant par ligne : adresse e-mail (ou nom, s'il n'est porté que par un étudiant) :"))
         box = QPlainTextEdit()
         lay.addWidget(box)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)

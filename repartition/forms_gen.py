@@ -50,7 +50,6 @@ function creerFormulaire() {{
   form.setLimitOneResponsePerUser(true);
 {login}  form.setShowLinkToRespondAgain(false);
 
-  form.addTextItem().setTitle("Numéro d'étudiant").setRequired(true);
   form.addTextItem().setTitle("Nom").setRequired(true);
   form.addTextItem().setTitle("Prénom").setRequired(true);
 

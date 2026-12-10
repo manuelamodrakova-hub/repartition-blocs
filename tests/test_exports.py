@@ -33,7 +33,7 @@ def test_excel_has_exactly_two_sheets_with_expected_content(tmp_path):
     assert wb.sheetnames == ["Vue étudiants", "Vue groupes-blocs"]
     ws = wb["Vue étudiants"]
     header = [c.value for c in ws[1]]
-    assert header[0] == "Numéro d'étudiant" and "Prioritaire" in header
+    assert header[0] == "Identifiant" and "Prioritaire" in header
     assert "Rotation 1 (22.02.2027 – 19.03.2027)" in header and "Bloc 2" in header
     assert ws.max_row == 1 + 30
     prio_col = header.index("Prioritaire") + 1
@@ -45,7 +45,7 @@ def test_excel_has_exactly_two_sheets_with_expected_content(tmp_path):
     # vue groupes : tous les étudiants apparaissent une fois par bloc
     wg = wb["Vue groupes-blocs"]
     seen = [c.value for row in wg.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("Nom")]
-    assert len(seen) == 30 * 2 and "Nom3 Prénom3 (S3)" in seen      # nom affiché, suivi du numéro
+    assert len(seen) == 30 * 2 and "Nom3 Prénom3" in seen           # c'est le nom qui est affiché
     titles = [c.value for row in wg.iter_rows(max_col=1) for c in row if c.value and str(c.value).startswith(("Rotation", "Bloc"))]
     assert titles == ["Rotation 1 (22.02.2027 – 19.03.2027)", "Bloc 2"]
 

@@ -4,8 +4,7 @@ import openpyxl
 import pytest
 
 from repartition.config import Config, Group
-from repartition.validation import validate, write_template, choice_number, norm  # noqa: E501
-from repartition.validation import is_id_header
+from repartition.validation import validate, write_template, choice_number, norm, student_id
 
 CFG = Config(n_blocs=1, n_prefs=3, groups=[Group("Chirurgie", 10), Group("Pédiatrie", 10),
                                           Group("Médecine interne", 10), Group("ORL", 10)])
@@ -22,18 +21,20 @@ def make_xlsx(tmp_path, header, rows, name="in.xlsx"):
     return p
 
 
-H = ["Numéro d'étudiant", "Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"]
+H = ["Adresse e-mail", "Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"]
 
 
 def test_valid_file(tmp_path):
-    p = make_xlsx(tmp_path, H, [["1001", "Dupont", "Marie", "Chirurgie", "ORL", "Pédiatrie"],
-                                [1002, "Martin", "Luc", "ORL", "Chirurgie", "Médecine interne"]])
+    p = make_xlsx(tmp_path, H, [["marie.dupont@x.ch", "Dupont", "Marie", "Chirurgie", "ORL", "Pédiatrie"],
+                                ["luc.martin@x.ch", "Martin", "Luc", "ORL", "Chirurgie", "Médecine interne"]])
     r = validate(p, CFG)
     assert r.ok and len(r.students) == 2 and not r.issues
-    assert r.students[0].id == "1001" and r.students[0].name == "Dupont Marie" and r.id_column == H[0]
-    assert r.students[0].label == "Dupont Marie (1001)" and r.students[1].id == "1002"     # nombre lu comme texte
+    s = r.students[0]
+    assert s.email == "marie.dupont@x.ch" and s.name == s.label == "Dupont Marie" and r.id_column == H[0]
+    assert len(s.id) == 8 and s.id.isdigit() and s.id != r.students[1].id       # identifiant interne tiré de l'e-mail
+    assert [x.id for x in validate(p, CFG).students] == [x.id for x in r.students]     # stable d'un chargement à l'autre
     assert r.students[0].prefs == ["Chirurgie", "ORL", "Pédiatrie"]
-    assert r.students[0].info == {"Nom": "Dupont", "Prénom": "Marie"}
+    assert r.students[0].info == {"Nom": "Dupont", "Prénom": "Marie", "Adresse e-mail": "marie.dupont@x.ch"}
 
 
 def test_case_accent_and_space_insensitive_group_names(tmp_path):
@@ -83,94 +84,60 @@ def test_duplicate_choice_rejected_by_default_and_tolerated_on_request(tmp_path)
     assert any("sera ignoré" in w.message for w in r2.warnings)
 
 
-def test_duplicate_student_without_timestamp_is_error(tmp_path):
-    p = make_xlsx(tmp_path, H, [["1", "A", "B", "ORL", "Chirurgie", "Pédiatrie"],
-                                ["1", "A", "B", "Chirurgie", "ORL", "Pédiatrie"]])
+def test_same_email_without_timestamp_keeps_last_line_with_warning(tmp_path):
+    p = make_xlsx(tmp_path, H, [["a@x.ch", "A", "B", "ORL", "Chirurgie", "Pédiatrie"],
+                                ["c@x.ch", "C", "D", "ORL", "Chirurgie", "Pédiatrie"],
+                                [" A@X.ch", "A", "B", "Chirurgie", "ORL", "Pédiatrie"]])
     r = validate(p, CFG)
-    assert not r.ok and "présent 2 fois" in r.errors[0].message
+    assert r.ok and [s.email for s in r.students] == [" A@X.ch".strip(), "c@x.ch"]
+    assert r.students[0].prefs[0] == "Chirurgie"                       # la dernière ligne
+    assert len(r.warnings) == 1 and r.warnings[0].row == 4
+    assert "a répondu 2 fois (lignes 2, 4)" in r.warnings[0].message and "la dernière du fichier" in r.warnings[0].message
 
 
-def test_duplicate_student_keeps_latest_with_timestamp(tmp_path):
-    hdr = ["Horodateur", "Adresse e-mail", "Numéro d'étudiant", "Nom", "Prénom",
+def test_same_email_keeps_latest_with_timestamp_even_if_name_changed(tmp_path):
+    hdr = ["Horodateur", "Adresse e-mail", "Nom", "Prénom",
            "Choix par ordre de préférences [Choix 1]", "Choix par ordre de préférences [Choix 2]",
            "Choix par ordre de préférences [Choix 3]"]
     p = make_xlsx(tmp_path, hdr, [
-        [datetime(2026, 10, 1), "a@x.ch", 11, "A", "Bb", "ORL", "Chirurgie", "Pédiatrie"],
-        [datetime(2026, 10, 5), "a@x.ch", 11, "A", "B", "Chirurgie", "ORL", "Pédiatrie"],     # nom corrigé
-        [datetime(2026, 10, 3), "c@x.ch", 12, "C", "D", "ORL", "Chirurgie", "Pédiatrie"],
+        [datetime(2026, 10, 5), "a@x.ch", "A", "B", "Chirurgie", "ORL", "Pédiatrie"],     # nom corrigé, plus récent
+        [datetime(2026, 10, 1), "a@x.ch", "A", "Bb", "ORL", "Chirurgie", "Pédiatrie"],
+        [datetime(2026, 10, 3), "c@x.ch", "C", "D", "ORL", "Chirurgie", "Pédiatrie"],
     ])
     r = validate(p, CFG)
     assert r.ok and len(r.students) == 2
-    by_id = {s.id: s for s in r.students}
-    assert by_id["11"].prefs[0] == "Chirurgie" and by_id["11"].name == "A B"   # la réponse la plus récente
-    assert any("conservée" in w.message and "A Bb / A B" in w.message for w in r.warnings)
-    assert by_id["11"].info["Adresse e-mail"] == "a@x.ch"
+    a = next(s for s in r.students if s.email == "a@x.ch")
+    assert a.prefs[0] == "Chirurgie" and a.name == "A B"               # la plus récente, pas la dernière ligne
+    assert len(r.warnings) == 1 and "la plus récente selon « Horodateur »" in r.warnings[0].message
 
 
-def test_missing_id_column(tmp_path):
-    p = make_xlsx(tmp_path, ["Choix 1", "Choix 2", "Choix 3"], [["ORL", "Chirurgie", "Pédiatrie"]])
+def test_homonyms_are_two_students_without_any_notice(tmp_path):
+    p = make_xlsx(tmp_path, H, [["julie.martin@x.ch", "Martin", "Julie", "ORL", "Chirurgie", "Pédiatrie"],
+                                ["j.martin2@x.ch", "Martin", "Julie", "Chirurgie", "ORL", "Pédiatrie"]])
     r = validate(p, CFG)
-    assert not r.ok and "Impossible d'identifier les étudiants" in r.errors[0].message
+    assert r.ok and len(r.students) == 2 and not r.issues
+    assert [s.label for s in r.students] == ["Martin Julie", "Martin Julie"]
+    assert r.students[0].id != r.students[1].id
 
 
-NH = ["Horodateur", "Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"]
-PREFS = ["ORL", "Chirurgie", "Pédiatrie"]
-
-
-def test_without_number_column_numbers_are_generated(tmp_path):
-    p = make_xlsx(tmp_path, NH[1:], [["Dupont", "Marie"] + PREFS, ["Martin", "Luc"] + PREFS, ["Roy", "Anne"] + PREFS])
+def test_missing_email_column(tmp_path):
+    p = make_xlsx(tmp_path, ["Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"], [["A", "B", "ORL", "Chirurgie", "Pédiatrie"]])
     r = validate(p, CFG)
-    assert r.ok and r.generated_ids and r.id_column == ""
-    ids = [s.id for s in r.students]
-    assert len(set(ids)) == 3 and all(len(i) == 8 and i.isdigit() and i[0] != "0" for i in ids)
-    assert [s.name for s in r.students] == ["Dupont Marie", "Martin Luc", "Roy Anne"]
-    assert len(r.warnings) == 1 and "numéro à 8 chiffres a été généré" in r.warnings[0].message
-    assert [s.id for s in validate(p, CFG).students] == ids          # stables : les priorités restent valables
+    assert not r.ok and "adresse e-mail introuvable" in r.errors[0].message
 
 
-def test_generated_numbers_same_name_is_a_duplicate_answer(tmp_path):
-    rows = [[datetime(2026, 10, 1), "Dupont", "Marie"] + PREFS, [datetime(2026, 10, 5), "DUPONT", " marie"] + PREFS[::-1]]
-    r = validate(make_xlsx(tmp_path, NH, rows), CFG)
-    assert r.ok and len(r.students) == 1 and r.students[0].prefs == PREFS[::-1]
-    assert any("Étudiant « Dupont Marie » présent 2 fois" in w.message and "conservée" in w.message for w in r.warnings)
-    r = validate(make_xlsx(tmp_path, NH[1:], [x[1:] for x in rows], name="nostamp.xlsx"), CFG)
-    assert not r.ok and "présent 2 fois" in r.errors[0].message   # sans horodatage : impossible de choisir
-
-
-def test_generated_numbers_flag_similar_names(tmp_path):
-    rows = [["Dupont", "Marie"] + PREFS, ["Dupond", "Marie"] + PREFS, ["Marie", "Dupont-"] + PREFS, ["Roy", "Anne"] + PREFS]
-    r = validate(make_xlsx(tmp_path, NH[1:], rows), CFG)
-    close = [w.message for w in r.warnings if "Noms très proches" in w.message]
-    assert r.ok and len(r.students) == 4 and len(close) == 3 and not any("Roy" in m for m in close)
-
-
-def test_generated_numbers_still_check_preferences(tmp_path):
-    rows = [["Dupont", "Marie", "ORL", None, "Pédiatrie"], ["Roy", "Anne", "ORL", "ORL", "Pédiatrie"],
-            [None, None] + PREFS]
-    r = validate(make_xlsx(tmp_path, NH[1:], rows), CFG)
-    msgs = [e.message for e in r.errors]
-    assert not r.ok and "Choix manquant (Dupont Marie)." in msgs and any("Doublon" in m for m in msgs)
-    assert "Nom de l'étudiant manquant." in msgs
-
-
-def test_generated_number_collisions_are_resolved():
-    from repartition import validation
-    taken = {"x": validation.generated_id("Dupont Marie", {})}       # numéro déjà pris par un autre
-    assert validation.generated_id("Dupont Marie", taken) != taken["x"]
-
-
-def test_missing_student_number_in_a_row(tmp_path):
+def test_missing_email_in_a_row(tmp_path):
     p = make_xlsx(tmp_path, H, [[None, "A", "B", "ORL", "Chirurgie", "Pédiatrie"]])
     r = validate(p, CFG)
-    assert not r.ok and r.errors[0].row == 2 and "Numéro d'étudiant manquant (A B)" in r.errors[0].message
+    assert not r.ok and r.errors[0].row == 2 and "Adresse e-mail manquante (A B)" in r.errors[0].message
 
 
-@pytest.mark.parametrize("h,ok", [("Numéro d'étudiant", True), ("N° étudiant", True), ("ID", True), ("Matricule", True),
-                                  ("Student ID", True), ("No étudiant", True), ("Numéro de matricule", True),
-                                  ("Nom", False), ("Nom de l'étudiant", False), ("Adresse e-mail", False),
-                                  ("Choix 1", False), ("Horodateur", False)])
-def test_is_id_header(h, ok):
-    assert is_id_header(h) is ok
+def test_student_id_is_stable_unique_and_ignores_case():
+    taken = {}
+    a = student_id("Marie.Dupont@x.ch", taken)
+    assert a == student_id(" marie.dupont@X.CH ", taken) == student_id("marie.dupont@x.ch", {})
+    assert len(a) == 8 and a.isdigit() and a[0] != "0"
+    assert student_id("marie.dupont@x.ch", {"autre": a}) != a          # collision : un autre identifiant
 
 
 def test_capacity_too_small(tmp_path):
@@ -194,14 +161,14 @@ def test_blank_rows_ignored_and_header_not_on_first_row(tmp_path):
     wb.save(p)
     r = validate(p, CFG)
     assert r.ok and len(r.students) == 1
-    assert r.students[0].id == "7"
+    assert r.students[0].email == "7"
 
 
 def test_csv_input(tmp_path):
     p = tmp_path / "in.csv"
-    p.write_text("N° étudiant;Nom;Prénom;Choix 1;Choix 2;Choix 3\n0042;A;B;ORL;Chirurgie;Pédiatrie\n", encoding="utf-8")
+    p.write_text("E-mail;Nom;Prénom;Choix 1;Choix 2;Choix 3\na@x.ch;A;B;ORL;Chirurgie;Pédiatrie\n", encoding="utf-8")
     r = validate(p, CFG)
-    assert r.ok and r.students[0].prefs[0] == "ORL" and r.students[0].id == "0042"     # zéros conservés
+    assert r.ok and r.students[0].prefs[0] == "ORL" and r.students[0].email == "a@x.ch"
 
 
 def test_unreadable_file(tmp_path):
@@ -227,25 +194,3 @@ def test_choice_number(h, n):
 
 def test_norm():
     assert norm("  Médecine   Interne ") == "medecine interne"
-
-
-def test_homonyms_are_two_students_and_are_reported(tmp_path):
-    p = make_xlsx(tmp_path, H, [["1001", "Martin", "Julie", "ORL", "Chirurgie", "Pédiatrie"],
-                                ["1002", "martin", "JULIE", "Chirurgie", "ORL", "Pédiatrie"]])
-    r = validate(p, CFG)
-    assert r.ok and [s.id for s in r.students] == ["1001", "1002"]
-    assert [s.label for s in r.students] == ["Martin Julie (1001)", "martin JULIE (1002)"]
-    assert len(r.warnings) == 1 and "Homonymes" in r.warnings[0].message and "1001, 1002" in r.warnings[0].message
-
-
-def test_student_number_format_rule_is_pluggable(tmp_path, monkeypatch):
-    import re
-    from repartition import validation
-    rows = [["12345678", "A", "B", "ORL", "Chirurgie", "Pédiatrie"], ["12A4", "C", "D", "ORL", "Chirurgie", "Pédiatrie"]]
-    p = make_xlsx(tmp_path, H, rows)
-    assert validate(p, CFG).ok                                # par défaut : aucun contrôle de format
-    monkeypatch.setattr(validation, "check_student_id",
-                        lambda sid: None if re.fullmatch(r"\d{8}", sid) else "8 chiffres attendus")
-    r = validate(p, CFG)
-    assert not r.ok and len(r.errors) == 1 and r.errors[0].row == 3
-    assert r.errors[0].message == "Numéro d'étudiant « 12A4 » invalide (C D) : 8 chiffres attendus."

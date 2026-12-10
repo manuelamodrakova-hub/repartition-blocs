@@ -132,11 +132,11 @@ class DataPage(Page):
         self.preview.clear()
         n = min(8, len(students))
         self.preview.setColumnCount(2 + cfg.n_prefs)
-        self.preview.setHorizontalHeaderLabels(["Numéro", "Étudiant"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
+        self.preview.setHorizontalHeaderLabels(["Étudiant", "E-mail"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
         self.preview.setRowCount(n)
         for r, s in enumerate(students[:n]):
-            self.preview.setItem(r, 0, QTableWidgetItem(s.id))
-            self.preview.setItem(r, 1, QTableWidgetItem(s.name))
+            self.preview.setItem(r, 0, QTableWidgetItem(s.name))
+            self.preview.setItem(r, 1, QTableWidgetItem(s.email))
             for k, g in enumerate(s.prefs):
                 self.preview.setItem(r, 2 + k, QTableWidgetItem(g))
         self.preview.resizeColumnsToContents()
