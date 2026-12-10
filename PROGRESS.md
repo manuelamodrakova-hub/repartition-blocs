@@ -63,7 +63,8 @@ moins d'une seconde (quelques secondes si les capacités sont très serrées).
 Version 0.1 complète (Windows testé ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
 1. **Tester le script Google Apps Script dans Google** (jamais exécuté) et ajuster si besoin.
 2. Contraintes individuelles Imposé / Interdit (existaient dans le classeur Excel).
-3. Alléger le paquet (~310 Mo) et/ou le signer ; éventuellement un installateur.
+3. Alléger encore le paquet (~265 Mo après retrait des fichiers Qt inutilisés ; piste principale : remplacer scipy
+   par `highspy`) et/ou le signer ; éventuellement un installateur.
 4. Lire les remarques libres / préférences de dates A-B-C du formulaire.
 5. Tester sur les vraies données avec l'exécutable (le dépôt n'en contient aucune).
 
