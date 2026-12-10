@@ -154,6 +154,19 @@ def clean_id(value) -> str:
     return re.sub(r"\s+", "", clean(value))
 
 
+def check_student_id(sid: str) -> str | None:
+    """Règle de format du numéro d'étudiant propre à l'établissement : À ADAPTER.
+
+    Reçoit le numéro déjà nettoyé (texte, sans espaces) ; retourne None s'il est acceptable, sinon
+    une courte phrase expliquant le format attendu (elle est affichée à l'organisateur, avec la ligne).
+    Par défaut tout numéro non vide est accepté. Exemple pour « exactement 8 chiffres » :
+
+        if not re.fullmatch(r"\d{8}", sid):
+            return "8 chiffres attendus"
+    """
+    return None
+
+
 def detect_identity(columns: list[str]) -> dict[str, str]:
     """Colonnes d'identité détectées : id, nom, prenom, email, time."""
     out = {}
@@ -322,6 +335,10 @@ def validate(path: str | Path, cfg: Config, tolerate_duplicates: bool = False) -
         if not sid:
             res.issues.append(Issue("Erreur", rown, id_col,
                                     f"Numéro d'étudiant manquant{f' ({name})' if name else ''}."))
+            continue
+        if (problem := check_student_id(sid)):
+            res.issues.append(Issue("Erreur", rown, id_col, (
+                f"Numéro d'étudiant « {sid} » invalide{f' ({name})' if name else ''} : {problem}.")))
             continue
         prefs, issues = parse_prefs([clean(record[c]) for c in res.choice_columns], res.choice_columns, canon,
                                     sid, rown, tolerate_duplicates)

@@ -90,6 +90,7 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 | Colonnes de choix au-delà de N | Avertissement (ignorées) |
 | Aucune colonne de numéro d'étudiant (même si Nom et Prénom existent) | Erreur |
 | Numéro d'étudiant vide | Erreur (ligne ignorée) |
+| Numéro d'étudiant au mauvais format | Erreur, si une règle est définie dans `check_student_id` (`repartition/validation.py`) ; aucune règle par défaut |
 | Choix vide | Erreur |
 | Groupe inconnu | Erreur (+ suggestion) |
 | Doublon de choix dans une ligne | Erreur, ou Avertissement si « tolérer » est coché (doublon ignoré) |

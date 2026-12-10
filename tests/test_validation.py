@@ -197,3 +197,16 @@ def test_homonyms_are_two_students_and_are_reported(tmp_path):
     assert r.ok and [s.id for s in r.students] == ["1001", "1002"]
     assert [s.label for s in r.students] == ["Martin Julie (1001)", "martin JULIE (1002)"]
     assert len(r.warnings) == 1 and "Homonymes" in r.warnings[0].message and "1001, 1002" in r.warnings[0].message
+
+
+def test_student_number_format_rule_is_pluggable(tmp_path, monkeypatch):
+    import re
+    from repartition import validation
+    rows = [["12345678", "A", "B", "ORL", "Chirurgie", "Pédiatrie"], ["12A4", "C", "D", "ORL", "Chirurgie", "Pédiatrie"]]
+    p = make_xlsx(tmp_path, H, rows)
+    assert validate(p, CFG).ok                                # par défaut : aucun contrôle de format
+    monkeypatch.setattr(validation, "check_student_id",
+                        lambda sid: None if re.fullmatch(r"\d{8}", sid) else "8 chiffres attendus")
+    r = validate(p, CFG)
+    assert not r.ok and len(r.errors) == 1 and r.errors[0].row == 3
+    assert r.errors[0].message == "Numéro d'étudiant « 12A4 » invalide (C D) : 8 chiffres attendus."
