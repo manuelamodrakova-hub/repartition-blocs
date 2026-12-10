@@ -139,7 +139,7 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · colonne « Numéro d'étudiant » absente · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · capacité totale insuffisante · colonne « Numéro d'étudiant » absente · numéro d'étudiant manquant · même numéro présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
 | **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
