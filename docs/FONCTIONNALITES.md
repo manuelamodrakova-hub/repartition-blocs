@@ -91,7 +91,8 @@ Interface : mode « Un seul bloc » (masque tout ce qui concerne plusieurs blocs
 | Choix vide | Erreur |
 | Groupe inconnu | Erreur (+ suggestion) |
 | Doublon de choix dans une ligne | Erreur, ou Avertissement si « tolérer » est coché (doublon ignoré) |
-| Étudiant présent plusieurs fois | Avertissement si horodatage (dernière réponse gardée) ; Erreur sinon |
+| Homonymes : même identifiant, mais une autre colonne d'identité (ID, e-mail, nom…) diffère | Erreur (choisir une identification qui les distingue) |
+| Même étudiant présent plusieurs fois | Avertissement si horodatage (dernière réponse gardée) ; Erreur sinon |
 | Capacité totale < nombre d'étudiants | Erreur |
 | Lignes entièrement vides | Ignorées silencieusement |
 

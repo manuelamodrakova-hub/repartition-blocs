@@ -227,31 +227,54 @@ class _Answer:
     row: int
 
 
+def _distinguishing_columns(answers: list[_Answer], id_cols: list[str]) -> list[str]:
+    """Colonnes d'identité (hors identifiant choisi) dont les valeurs diffèrent entre ces réponses."""
+    out = []
+    for col in dict.fromkeys(c for a in answers for c in a.student.info if c not in id_cols):
+        if len({norm(a.student.info.get(col, "")) for a in answers} - {""}) > 1:
+            out.append(col)
+    return out
+
+
 def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
                                 id_cols: list[str]) -> tuple[list[Student], list[Issue]]:
-    """Un étudiant présent plusieurs fois : la dernière réponse si un horodatage existe, sinon une erreur."""
-    kept: dict[str, _Answer] = {}
-    rows: dict[str, list[int]] = {}
+    """Un même identifiant sur plusieurs lignes.
+
+    - **Homonymes** : si une autre colonne d'identité (ID, e-mail, nom...) diffère entre ces lignes, ce
+      sont des personnes différentes que l'identifiant choisi confond -> erreur.
+    - Sinon c'est le même étudiant qui a répondu plusieurs fois : la dernière réponse est gardée si un
+      horodatage existe (avertissement), sinon c'est une erreur.
+    """
+    by_id: dict[str, list[_Answer]] = {}
     for a in answers:
-        sid = a.student.id
-        rows.setdefault(sid, []).append(a.row)
-        prev = kept.get(sid)
-        if prev is None:
-            kept[sid] = a
-        elif time_col and not pd.isna(a.stamp) and (pd.isna(prev.stamp) or a.stamp >= prev.stamp):
-            kept[sid] = a
-    issues = []
-    for sid, rws in rows.items():
-        if len(rws) < 2:
-            continue
-        where = f"Étudiant « {sid} » présent {len(rws)} fois (lignes {', '.join(map(str, rws))})"
-        if time_col:
-            issues.append(Issue("Avertissement", rws[-1], ", ".join(id_cols),
-                                f"{where} : la dernière réponse (selon « {time_col} ») est conservée."))
-        else:
-            issues.append(Issue("Erreur", rws[-1], ", ".join(id_cols),
-                                f"{where} et aucune colonne horodatage pour choisir la réponse à conserver."))
-    return [a.student for a in kept.values()], issues
+        by_id.setdefault(a.student.id, []).append(a)
+    students, issues = [], []
+    col = ", ".join(id_cols)
+    for sid, group in by_id.items():
+        kept = group[0]
+        if len(group) > 1:
+            rows = [a.row for a in group]
+            where = f"« {sid} » présent {len(group)} fois (lignes {', '.join(map(str, rows))})"
+            differing = _distinguishing_columns(group, id_cols)
+            if differing:
+                issues.append(Issue("Erreur", rows[-1], col, (
+                    f"Homonymes : {where} avec des valeurs différentes dans "
+                    f"{', '.join(f'« {c} »' for c in differing)} : ce sont des personnes différentes. "
+                    f"Choisissez une identification qui les distingue (liste « Identification des "
+                    f"étudiants ») ou ajoutez une colonne ID.")))
+            elif time_col:
+                for a in group[1:]:
+                    if not pd.isna(a.stamp) and (pd.isna(kept.stamp) or a.stamp >= kept.stamp):
+                        kept = a
+                issues.append(Issue("Avertissement", rows[-1], col, (
+                    f"Étudiant {where} : la dernière réponse (selon « {time_col} ») est conservée. "
+                    f"S'il s'agit de deux personnes différentes (homonymes), ajoutez une colonne ID ou e-mail.")))
+            else:
+                issues.append(Issue("Erreur", rows[-1], col, (
+                    f"Étudiant {where} et aucune colonne horodatage pour choisir la réponse à conserver. "
+                    f"S'il s'agit de deux personnes différentes (homonymes), ajoutez une colonne ID ou e-mail.")))
+        students.append(kept.student)
+    return students, issues
 
 
 def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,

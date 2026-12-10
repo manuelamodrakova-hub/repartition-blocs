@@ -174,3 +174,19 @@ def test_choice_number(h, n):
 
 def test_norm():
     assert norm("  Médecine   Interne ") == "medecine interne"
+
+
+def test_homonyms_block_the_import_and_another_identification_fixes_it(tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Horodateur", "Nom", "Prénom", "E-mail", "Choix 1", "Choix 2", "Choix 3"])
+    ws.append(["2027-01-01 10:00", "Martin", "Julie", "julie.martin@x.ch"] + CFG.group_names[:3])
+    ws.append(["2027-01-02 10:00", "Martin", "Julie", "j.martin2@x.ch"] + CFG.group_names[:3][::-1])
+    p = tmp_path / "h.xlsx"
+    wb.save(p)
+    res = validate(p, CFG)                                   # identification par défaut : Nom + Prénom
+    assert not res.ok and any("Homonymes" in i.message for i in res.errors)
+    by_mail = next(s for s in res.id_strategies if "E-mail" in s)
+    res = validate(p, CFG, id_strategy=by_mail)
+    assert res.ok and len(res.students) == 2

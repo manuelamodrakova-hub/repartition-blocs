@@ -58,3 +58,34 @@ def test_duplicate_student_without_timestamp_is_an_error_and_keeps_first():
     students, issues = keep_one_answer_per_student([_answer("A", 2, pref="ORL"), _answer("A", 3, pref="Chirurgie")],
                                                    None, ["Nom"])
     assert students[0].prefs == ["ORL"] and issues[0].severity == "Erreur"
+
+
+def _person(sid, row, info, stamp=pd.NaT):
+    return _Answer(Student(sid, info, ["ORL"]), stamp, row)
+
+
+def test_homonyms_are_an_error_even_with_timestamps():
+    # même « Nom Prénom », e-mails différents : deux personnes, pas une réponse corrigée
+    t1, t2 = pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-02")
+    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "Prénom": "Julie", "E-mail": "julie.martin@x.ch"}, t1),
+               _person("Martin Julie", 5, {"Nom": "Martin", "Prénom": "Julie", "E-mail": "j.martin2@x.ch"}, t2)]
+    students, issues = keep_one_answer_per_student(answers, "Horodateur", ["Nom", "Prénom"])
+    assert len(issues) == 1 and issues[0].severity == "Erreur"
+    assert "Homonymes" in issues[0].message and "« E-mail »" in issues[0].message and "lignes 2, 5" in issues[0].message
+
+
+def test_same_person_answering_twice_is_not_a_homonym():
+    # même e-mail (casse et espaces différents) : c'est la même personne -> dernière réponse gardée
+    t1, t2 = pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-02")
+    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "E-mail": "Julie.Martin@x.ch "}, t1),
+               _person("Martin Julie", 5, {"Nom": "Martin", "E-mail": "julie.martin@x.ch"}, t2)]
+    students, issues = keep_one_answer_per_student(answers, "Horodateur", ["Nom", "Prénom"])
+    assert [i.severity for i in issues] == ["Avertissement"] and "Homonymes" not in issues[0].message
+
+
+def test_homonyms_without_other_identity_column_cannot_be_told_apart():
+    # aucune autre colonne : impossible de trancher ; le message invite à ajouter un ID ou un e-mail
+    answers = [_person("Martin Julie", 2, {"Nom": "Martin", "Prénom": "Julie"}),
+               _person("Martin Julie", 5, {"Nom": "Martin", "Prénom": "Julie"})]
+    _, issues = keep_one_answer_per_student(answers, None, ["Nom", "Prénom"])
+    assert issues[0].severity == "Erreur" and "homonymes" in issues[0].message

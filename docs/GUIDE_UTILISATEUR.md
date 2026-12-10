@@ -137,7 +137,7 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · **homonymes** (même nom, e-mail ou ID différents) · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
 | **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
@@ -216,6 +216,7 @@ vous pouvez le recontacter, ou augmenter des capacités et relancer.
 | **Infaisable** avec un rang garanti | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des capacités. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
+| « Homonymes : … présent 2 fois … avec des valeurs différentes dans « E-mail » » | Deux personnes différentes portent le même nom : l'identification choisie les confond. | Dans *Identification des étudiants*, choisir l'e-mail ou l'ID ; ou ajouter une colonne ID au fichier. |
 | « Étudiant présent plusieurs fois… aucune colonne horodatage » | Doublons d'étudiants impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cocher *Tolérer les doublons*. |
 | Fichier `.xls` non lu | Ancien format Excel. | *Enregistrer sous* → `.xlsx`. |
