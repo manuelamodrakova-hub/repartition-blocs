@@ -11,9 +11,6 @@ from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QM
                                QProgressBar, QPushButton, QVBoxLayout)
 
 from repartition import pipeline, stats
-from repartition.export_excel import build_excel
-from repartition.report_pdf import build_pdf
-from repartition.repro_zip import build_zip
 from .state import AppState
 from .widgets import Banner, Page, card
 
@@ -182,13 +179,19 @@ class RunPage(Page):
     def _stamp(self) -> str:
         return date.today().isoformat()
 
+    # Les modules d'export (openpyxl, matplotlib) ne sont chargés qu'au premier enregistrement :
+    # ils ne ralentissent pas le démarrage de l'application.
     def save_excel(self, path):
+        from repartition.export_excel import build_excel
         build_excel(self.state.run, path)
 
     def save_pdf(self, path):
+        from repartition.report_pdf import build_pdf
         build_pdf(self.state.run, path)
 
     def save_zip(self, path):
+        from repartition.report_pdf import build_pdf
+        from repartition.repro_zip import build_zip
         with tempfile.TemporaryDirectory() as td:
             pdf = Path(td) / "statistiques_et_resultats.pdf"
             build_pdf(self.state.run, pdf)
