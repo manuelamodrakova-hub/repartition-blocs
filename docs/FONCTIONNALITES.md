@@ -144,6 +144,10 @@ feuille « Groupes autorisés » (nom + capacité).
 | **PDF** | `report_pdf.py` | A4 portrait, 5 pages (6 avec plusieurs blocs) : synthèse ; distribution des rangs et prioritaires ; remplissage et rang moyen par groupe ; demande en 1er choix vs capacité et popularité ; répartition par bloc *(si T > 1)* ; tableau récapitulatif par groupe. Graphiques matplotlib, pied de page numéroté. |
 | **ZIP de reproductibilité** | `repro_zip.py` | Voir ci-dessous. |
 
+Les classeurs Excel produits (répartition, modèle) ne contiennent **aucune formule** : un nom d'étudiant ou de groupe
+commençant par « = » est écrit comme texte et n'est pas exécuté à l'ouverture. Les fichiers CSV de l'archive ZIP gardent
+les valeurs brutes (ils sont relus par `reproduce.py`) : ouvrez-les avec prudence dans un tableur.
+
 **Contenu du ZIP**
 
 ```

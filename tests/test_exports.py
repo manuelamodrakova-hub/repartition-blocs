@@ -103,3 +103,28 @@ def test_reproduce_detects_tampering(tmp_path):
     proc = subprocess.run([sys.executable, str(out / "code" / "reproduce.py")], capture_output=True,
                           text=True, encoding="utf-8", cwd=str(out))
     assert proc.returncode == 1 and "DIFFÉRENCE" in proc.stdout
+
+
+def test_excel_never_contains_formulas(tmp_path):
+    # un identifiant, une colonne d'identité ou un nom de groupe commençant par « = » reste du texte
+    groups = [Group('=HYPERLINK("http://x","clic")', 5), Group("B", 5)]
+    cfg = Config(n_blocs=1, n_prefs=2, groups=groups)
+    studs = [Student("=1+1", {"Nom": "=cmd|' /C calc'!A0"}, cfg.group_names),
+             Student("Normal", {"Nom": "Dupont"}, cfg.group_names[::-1])]
+    run = pipeline.run(cfg, studs, Priorities(weights={"=1+1": 3.0}))
+    p = tmp_path / "r.xlsx"
+    build_excel(run, p)
+    wb = openpyxl.load_workbook(p)                       # data_only=False : les formules seraient visibles
+    cells = [c for ws in wb for row in ws.iter_rows() for c in row if c.value is not None]
+    assert not [c.coordinate for c in cells if c.data_type == "f"]
+    values = {c.value for c in cells}
+    assert "=1+1" in values and "=cmd|' /C calc'!A0" in values and groups[0].name in values
+
+
+def test_template_never_contains_formulas(tmp_path):
+    from repartition.validation import write_template
+    cfg = Config(n_blocs=1, n_prefs=2, groups=[Group("=A1", 5), Group("B", 5)])
+    p = tmp_path / "t.xlsx"
+    write_template(p, cfg)
+    wb = openpyxl.load_workbook(p)
+    assert not [c for ws in wb for row in ws.iter_rows() for c in row if c.data_type == "f"]

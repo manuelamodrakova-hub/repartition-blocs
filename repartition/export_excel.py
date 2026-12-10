@@ -25,6 +25,19 @@ def _info_columns(run: RunData) -> list[str]:
     return cols
 
 
+def literal_text(ws) -> None:
+    """Force toutes les cellules « formule » en texte.
+
+    openpyxl traite toute chaîne commençant par « = » comme une formule. Les classeurs produits ici ne
+    contiennent aucune formule : un nom d'étudiant ou de groupe saisi dans un formulaire ne doit donc
+    jamais être exécuté par Excel à l'ouverture.
+    """
+    for row in ws.iter_rows():
+        for c in row:
+            if c.data_type == "f":
+                c.data_type = "s"
+
+
 def _autowidth(ws, min_w=8, max_w=48):
     widths: dict[int, int] = {}
     for row in ws.iter_rows():
@@ -73,6 +86,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
     ws.freeze_panes = "B2"
     ws.auto_filter.ref = ws.dimensions
     ws.row_dimensions[1].height = 32
+    literal_text(ws)
     _autowidth(ws)
 
     # ------------------------------------------------------------------ vue groupes / blocs
@@ -117,4 +131,5 @@ def build_excel(run: RunData, path: str | Path) -> None:
     for g in range(len(names)):
         wg.column_dimensions[get_column_letter(2 + g)].width = 26
     wg.freeze_panes = "B1"
+    literal_text(wg)
     wb.save(path)
