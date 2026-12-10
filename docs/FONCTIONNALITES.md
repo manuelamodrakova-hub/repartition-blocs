@@ -218,7 +218,7 @@ Flux de données : `validation.validate()` → `list[Student]` → `pipeline.run
 `RunData` → `stats.compute()` / `build_excel()` / `build_pdf()` / `build_zip()`.
 
 **Dépendances** : PySide6 6.8.3 (épinglé), numpy, scipy (HiGHS), pandas, openpyxl, matplotlib. Versions exactes dans
-`requirements.lock.txt`. Paquet Windows : PyInstaller (`RepartitionBlocs.spec`, `build_exe.bat`), ~310 Mo ; macOS :
+`requirements.lock.txt`. Paquet Windows : PyInstaller (`RepartitionBlocs.spec`, `build_exe.bat`), ~265 Mo ; macOS :
 `build_mac.sh` et workflow GitHub Actions `.github/workflows/build.yml`.
 
 **Qualité** : 86 tests pytest (85 passés, 1 ignoré lors de la dernière exécution) sur données synthétiques :
@@ -247,7 +247,7 @@ parcours de l'interface hors écran. Lancer : `.venv\Scripts\python -m pytest`.
 | `.xls` non lu | Enregistrer en `.xlsx`. |
 | macOS non testé sur machine réelle | Seul l'auto-test sans interface a tourné en intégration continue. |
 | Paquets non signés | SmartScreen (Windows) / Gatekeeper (macOS) avertissent au premier lancement. |
-| Paquet volumineux | ~310 Mo. |
+| Paquet volumineux | ~265 Mo, dont scipy ~100 Mo (utilisé seulement pour le solveur HiGHS), PySide6 ~45 Mo, numpy ~45 Mo, pandas ~20 Mo, matplotlib et PIL ~25 Mo. |
 
 Pistes : reproductibilité exacte de l'affectation (départage déterministe, ordre canonique, vérification dans
 `reproduce.py`), contraintes Imposé/Interdit, lecture des remarques, effectifs minimaux, garantie « au mieux » des
