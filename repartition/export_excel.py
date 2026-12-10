@@ -25,6 +25,16 @@ def _info_columns(run: RunData) -> list[str]:
     return cols
 
 
+def _autowidth(ws, min_w=8, max_w=48):
+    widths: dict[int, int] = {}
+    for row in ws.iter_rows():
+        for c in row:
+            if c.value is not None:
+                widths[c.column] = max(widths.get(c.column, 0), len(str(c.value)))
+    for col, w in widths.items():
+        ws.column_dimensions[get_column_letter(col)].width = max(min_w, min(max_w, w + 2))
+
+
 def literal_text(ws) -> None:
     """Force toutes les cellules « formule » en texte.
 
@@ -36,16 +46,6 @@ def literal_text(ws) -> None:
         for c in row:
             if c.data_type == "f":
                 c.data_type = "s"
-
-
-def _autowidth(ws, min_w=8, max_w=48):
-    widths: dict[int, int] = {}
-    for row in ws.iter_rows():
-        for c in row:
-            if c.value is not None:
-                widths[c.column] = max(widths.get(c.column, 0), len(str(c.value)))
-    for col, w in widths.items():
-        ws.column_dimensions[get_column_letter(col)].width = max(min_w, min(max_w, w + 2))
 
 
 def build_excel(run: RunData, path: str | Path) -> None:
