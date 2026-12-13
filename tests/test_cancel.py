@@ -52,12 +52,11 @@ def test_cancel_button(qapp, win, tmp_path, monkeypatch):  # noqa: F811
         return real_run(*args, cancel=cancel, **kw)
 
     monkeypatch.setattr(pipeline, "run", slow_run)
-    win.go("choice", leave="config")
+    win.go("data", leave="config")
     f = tmp_path / "prefs.xlsx"
     make_prefs_file(f, win.state.cfg, n=40)
-    win.go("data")
     win.pages["data"].load_file(str(f))
-    win.go("run", leave="prio")
+    win.go("run")
     rp = win.pages["run"]
     assert not rp.cancel_btn.isVisible()
     rp.start()

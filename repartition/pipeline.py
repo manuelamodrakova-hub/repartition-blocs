@@ -35,11 +35,15 @@ class RunData:
     def n(self) -> int:
         return len(self.students)
 
-    def weight_of(self, s: Student) -> float:
-        return float(self.priorities.weights.get(s.id, 1.0))
+    @cached_property
+    def _priority_ids(self) -> frozenset[str]:
+        return frozenset(self.priorities.students)
 
     def is_priority(self, s: Student) -> bool:
-        return s.id in self.priorities.weights
+        return s.id in self._priority_ids
+
+    def student_by_id(self, sid: str) -> Student | None:
+        return next((s for s in self.students if s.id == sid), None)
 
     @cached_property
     def info_columns(self) -> list[str]:
@@ -57,8 +61,7 @@ class RunData:
         for i, s in enumerate(self.students):
             for t in range(self.cfg.n_blocs):
                 g = self.result.assignment[i][t]
-                rows.append({"id": s.id, "prioritaire": self.is_priority(s),
-                             "poids": self.weight_of(s), "bloc": t + 1,
+                rows.append({"id": s.id, "prioritaire": self.is_priority(s), "bloc": t + 1,
                              "groupe": self.cfg.group_names[g], "rang": self.result.rank[i][t],
                              **{f"info_{k}": v for k, v in s.info.items()}})
         df = pd.DataFrame(rows)
@@ -86,6 +89,26 @@ def environment_info() -> dict:
             "solver_version": solver.SOLVER_VERSION}
 
 
+def check_guarantee(cfg: Config, students: list[Student], priorities: Priorities) -> str:
+    """Vérifie à l'avance que la garantie des prioritaires est tenable ; retourne le motif si elle ne l'est pas.
+
+    Condition nécessaire, rapide : les prioritaires seuls, limités à leurs choix de rang <= K, doivent pouvoir être
+    placés. Le calcul complet peut encore échouer pour d'autres raisons (places totales), mais pas à cause de la
+    garantie si ce contrôle passe.
+    """
+    errs = priorities.validate(cfg)
+    if errs:
+        return " ".join(errs)
+    prio_ids = set(priorities.students)
+    subset = [s for s in students if s.id in prio_ids]
+    if not subset:
+        return ""
+    res = solver.solve(cfg.group_names, cfg.capacities, cfg.n_blocs, [s.prefs for s in subset], None,
+                       cfg.cost_function, min(cfg.time_limit, 10), guaranteed=list(range(len(subset))),
+                       guarantee_rank=priorities.guarantee_rank, tie_break=False)
+    return res.message if res.status == "Infaisable" else ""
+
+
 def run(cfg: Config, students: list[Student], priorities: Priorities, source_file: str = "",
         log: Callable[[str], None] = lambda s: None, cancel: solver.Cancel | None = None) -> RunData:
     lines: list[str] = []
@@ -98,18 +121,15 @@ def run(cfg: Config, students: list[Student], priorities: Priorities, source_fil
     started = datetime.now().isoformat(timespec="seconds")
     _log(f"Démarrage — {len(students)} étudiants, {len(cfg.groups)} groupes, {cfg.n_blocs} bloc(s), "
          f"{cfg.n_prefs} préférences, coût « {cfg.cost_function} ».")
-    if priorities.weights:
-        _log(f"{len(priorities.weights)} étudiant(s) prioritaire(s) (poids moyen "
-             f"{np.mean(list(priorities.weights.values())):.2f}).")
-    weights = [float(priorities.weights.get(s.id, 1.0)) for s in students]
-    guaranteed = [i for i, s in enumerate(students) if s.id in priorities.weights]
-    if priorities.guarantee_rank and guaranteed:
-        _log(f"Garantie : rang <= {priorities.guarantee_rank} pour les {len(guaranteed)} prioritaire(s).")
+    prio_ids = set(priorities.students)
+    guaranteed = [i for i, s in enumerate(students) if s.id in prio_ids]
+    if guaranteed:
+        _log(f"{len(guaranteed)} étudiant(s) prioritaire(s) : rang garanti <= {priorities.guarantee_rank}.")
     t0 = time.time()
     res = solver.solve(cfg.group_names, cfg.capacities, cfg.n_blocs, [s.prefs for s in students],
-                       weights, cfg.cost_function, cfg.time_limit, log=_log,
-                       guaranteed=guaranteed,
-                       guarantee_rank=priorities.guarantee_rank, cancel=cancel)
+                       None, cfg.cost_function, cfg.time_limit, log=_log,
+                       guaranteed=guaranteed, guarantee_rank=priorities.guarantee_rank if guaranteed else 0,
+                       cancel=cancel, student_keys=[s.id for s in students])
     if res.status == solver.CANCELLED:
         _log("Calcul annulé par l'utilisateur.")
     elif not res.ok:

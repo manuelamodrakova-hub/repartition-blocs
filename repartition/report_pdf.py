@@ -60,7 +60,7 @@ def _legend(ax, **kw):
 
 def _table(fig, rect, header, rows, col_w=None, fs=8.5, align=None):
     """Tableau texte simple dans le rectangle `rect` (fraction de figure)."""
-    ax = fig.add_axes(rect)
+    ax = fig.add_axes(tuple(rect))
     ax.axis("off")
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -100,7 +100,7 @@ def _pct(x, d=1):
 
 
 # ------------------------------------------------------------------------------------------------
-def _page_summary(run: RunData, st: dict) -> Figure:
+def _page_summary(run: RunData, st: stats.Stats) -> Figure:
     cfg, k, res = run.cfg, st["kpi"], run.result
     try:
         date = datetime.fromisoformat(run.started).strftime("%d.%m.%Y %H:%M")
@@ -109,9 +109,8 @@ def _page_summary(run: RunData, st: dict) -> Figure:
     fig = _page(cfg.title or "Répartition de blocs", f"Rapport de synthèse — optimisation du {date}")
 
     blocs = "\n".join(cfg.bloc_title(t) for t in range(cfg.n_blocs))
-    if run.priorities.weights:
-        w = sorted(set(round(float(v), 2) for v in run.priorities.weights.values()))
-        prio = f"{len(run.priorities.weights)} (poids : " + ", ".join(f"{v:g}".replace(".", ",") for v in w) + ")"
+    if run.priorities.students:
+        prio = f"{len(run.priorities.students)} (rang garanti ≤ {run.priorities.guarantee_rank})"
     else:
         prio = "aucun"
     rows = [["Étudiants", str(run.n)], ["Groupes", f"{len(cfg.groups)} (capacité totale {sum(cfg.capacities)})"],
@@ -138,7 +137,7 @@ def _page_summary(run: RunData, st: dict) -> Figure:
     fig.text(0.07, ytop, "Indicateurs clés", fontsize=12, fontweight="bold", color=INK)
     kp = [("Premier choix", k["pct_top1"] * 100), (f"Top {k['top3']}", k["pct_top3"] * 100),
           (f"Top {k['top5']}", k["pct_top5"] * 100)]
-    ax = fig.add_axes([0.2, ytop - 0.03 - 0.14, 0.68, 0.14])
+    ax = fig.add_axes((0.2, ytop - 0.03 - 0.14, 0.68, 0.14))
     ax.barh(range(3), [v for _, v in kp], color=BLUE, height=0.45)
     ax.barh(range(3), [100 - v for _, v in kp], left=[v for _, v in kp], color="#eeeeee", height=0.45)
     for i, (_, v) in enumerate(kp):
@@ -156,12 +155,12 @@ def _page_summary(run: RunData, st: dict) -> Figure:
     return fig
 
 
-def _page_ranks(run: RunData, st: dict) -> Figure:
+def _page_ranks(run: RunData, st: stats.Stats) -> Figure:
     d = st["dist"]
     N = run.cfg.n_prefs
     fig = _page("Distribution des rangs", "Rang du choix obtenu (1 = premier choix), toutes affectations")
     prio = "Prioritaires" in st["priority"] and "Autres étudiants" in st["priority"]
-    ax = fig.add_axes([0.1, 0.60 if prio else 0.50, 0.85, 0.28 if prio else 0.36])
+    ax = fig.add_axes((0.1, 0.60 if prio else 0.50, 0.85, 0.28 if prio else 0.36))
     ranks = d["rang"].to_numpy()
     ax.bar(ranks, d["tous"], color=BLUE, width=0.6)
     if N <= 12:
@@ -175,7 +174,7 @@ def _page_ranks(run: RunData, st: dict) -> Figure:
     _ax_title(ax, "Affectations par rang")
     tot = max(int(d["tous"].sum()), 1)
     if prio:
-        ax2 = fig.add_axes([0.1, 0.31, 0.85, 0.20])
+        ax2 = fig.add_axes((0.1, 0.31, 0.85, 0.20))
         w = 0.38
         for off, col, lab, lbl in ((-w / 2, ORANGE, "prioritaires", "Prioritaires"),
                                    (w / 2, BLUE, "autres", "Autres étudiants")):
@@ -201,7 +200,7 @@ def _page_ranks(run: RunData, st: dict) -> Figure:
     return fig
 
 
-def _page_groups(run: RunData, st: dict) -> Figure:
+def _page_groups(run: RunData, st: stats.Stats) -> Figure:
     g = st["groups"].copy()
     T = run.cfg.n_blocs
     fig = _page("Groupes : remplissage et rangs", "Remplissage par bloc (affectés / capacité) et rang moyen obtenu")
@@ -211,7 +210,7 @@ def _page_groups(run: RunData, st: dict) -> Figure:
     g = g.sort_values("mean", ascending=False).reset_index(drop=True)
     n = len(g)
     y = np.arange(n)
-    ax = fig.add_axes([0.34, 0.50, 0.6, 0.35])
+    ax = fig.add_axes((0.34, 0.50, 0.6, 0.35))
     h = 0.38
     ax.barh(y - h / 2, 100 * g["max"], height=h, color=BLUE, label="Remplissage maximal (sur les blocs)")
     ax.barh(y + h / 2, 100 * g["mean"], height=h, color=ORANGE, label="Remplissage moyen")
@@ -223,7 +222,7 @@ def _page_groups(run: RunData, st: dict) -> Figure:
     _legend(ax, loc="lower center", bbox_to_anchor=(0.45, 1.0), ncol=2)
     _ax_title(ax, "Remplissage par groupe", pad=24)
     g2 = g.sort_values("rang_moyen", ascending=False).reset_index(drop=True)
-    ax2 = fig.add_axes([0.34, 0.095, 0.6, 0.275])
+    ax2 = fig.add_axes((0.34, 0.095, 0.6, 0.275))
     ax2.barh(np.arange(n), g2["rang_moyen"], height=0.5, color=BLUE)
     mr = st["kpi"]["mean_rank"]
     ax2.axvline(mr, color=ORANGE, lw=1, ls="--", label=f"Rang moyen global ({_fmt(mr, 2)})")
@@ -240,11 +239,11 @@ def _page_groups(run: RunData, st: dict) -> Figure:
     return fig
 
 
-def _page_prefs(run: RunData, st: dict) -> Figure:
+def _page_prefs(run: RunData, st: stats.Stats) -> Figure:
     g = st["groups"].sort_values("premiers_choix_demandes", ascending=False).reset_index(drop=True)
     n = len(g)
     fig = _page("Préférences des étudiants", "Demande en premier choix face à la capacité, et popularité des groupes")
-    ax = fig.add_axes([0.34, 0.50, 0.6, 0.35])
+    ax = fig.add_axes((0.34, 0.50, 0.6, 0.35))
     y = np.arange(n)
     h = 0.38
     ax.barh(y - h / 2, g["premiers_choix_demandes"], height=h, color=BLUE, label="Premiers choix demandés")
@@ -256,7 +255,7 @@ def _page_prefs(run: RunData, st: dict) -> Figure:
     _legend(ax, loc="lower center", bbox_to_anchor=(0.45, 1.0), ncol=2)
     _ax_title(ax, "Premier choix : demande et capacité", pad=24)
     p = st["groups"].sort_values("popularite", ascending=False).reset_index(drop=True)
-    ax2 = fig.add_axes([0.34, 0.095, 0.6, 0.275])
+    ax2 = fig.add_axes((0.34, 0.095, 0.6, 0.275))
     ax2.barh(np.arange(n), p["popularite"], height=0.5, color=BLUE)
     if n <= 12:
         for i, v in enumerate(p["popularite"]):
@@ -270,7 +269,7 @@ def _page_prefs(run: RunData, st: dict) -> Figure:
     return fig
 
 
-def _page_blocs(run: RunData, st: dict) -> Figure:
+def _page_blocs(run: RunData, st: stats.Stats) -> Figure:
     cfg = run.cfg
     T = cfg.n_blocs
     g = st["groups"]
@@ -279,7 +278,7 @@ def _page_blocs(run: RunData, st: dict) -> Figure:
     M = np.array([[g[f"bloc_{t + 1}"][i] for t in range(T)] for i in range(n)], dtype=float)
     cap = np.array(g["capacite"], dtype=float)
     fill = M / cap[:, None]
-    ax = fig.add_axes([0.34, 0.10, 0.6, 0.70])
+    ax = fig.add_axes((0.34, 0.10, 0.6, 0.70))
     cmap = LinearSegmentedColormap.from_list("b", ["#ffffff", BLUE])
     ax.imshow(fill, cmap=cmap, vmin=0, vmax=1, aspect="auto")
     for i in range(n):
@@ -300,13 +299,13 @@ def _page_blocs(run: RunData, st: dict) -> Figure:
     return fig
 
 
-def _page_table(run: RunData, st: dict) -> Figure:
+def _page_table(run: RunData, st: stats.Stats) -> Figure:
     g = st["groups"]
     fig = _page("Détail par groupe", "Capacité par bloc, affectations totales et premiers choix")
     rows = []
     for _, r in g.iterrows():
         rows.append([_wrap(r["groupe"], 30), str(int(r["capacite"])), str(int(r["affectes_total"])),
-                     _pct(r["remplissage"], 0), _fmt(r["rang_moyen"], 2) if r["affectes_total"] else "—",
+                     _pct(r["remplissage"], 0), _fmt(r["rang_moyen"], 2) if int(r["affectes_total"]) else "—",
                      str(int(r["premiers_choix_demandes"])), str(int(r["premiers_choix_obtenus"]))])
     _table(fig, [0.07, 0.08, 0.86, 0.82], ["Groupe", "Capacité", "Affectés", "Remplissage", "Rang moyen",
                                            "1ers choix\ndemandés", "1ers choix\nobtenus"], rows,

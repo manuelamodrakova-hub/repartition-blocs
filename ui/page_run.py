@@ -1,4 +1,4 @@
-"""Page 5 : lancement de la répartition, journal d'exécution et téléchargements."""
+"""Page 3 : étudiants prioritaires (facultatif), lancement de la répartition, journal et téléchargements."""
 from __future__ import annotations
 
 import tempfile
@@ -9,12 +9,14 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QThread, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
-                               QProgressBar, QPushButton, QVBoxLayout)
+                               QProgressBar, QPushButton)
 
 from repartition import pipeline, stats
+from repartition.pipeline import RunData
 from repartition.solver import CANCELLED, Cancel
+from .priorities_panel import PrioritiesPanel
 from .state import AppState
-from .widgets import Banner, Page, card
+from .widgets import Banner, Collapsible, Page, card
 
 
 class Worker(QObject):
@@ -31,7 +33,7 @@ class Worker(QObject):
             cfg, students, prio, source = self.args
             self.finished.emit(pipeline.run(cfg, students, prio, source, log=self.log.emit, cancel=self.cancel))
         except Exception as e:                       # erreur inattendue : remontée à l'interface, avec sa trace
-            e.details = traceback.format_exc()
+            setattr(e, "details", traceback.format_exc())
             self.finished.emit(e)
 
 
@@ -39,7 +41,8 @@ class RunPage(Page):
     restart_requested = Signal()
 
     def __init__(self, state: AppState):
-        super().__init__("Répartition", "Vérifiez le résumé puis lancez le calcul.",
+        super().__init__("Répartition", "Vérifiez le résumé, désignez d'éventuels étudiants prioritaires, puis "
+                                        "lancez le calcul.",
                          back_text="Retour", next_text="Nouvelle répartition")
         self.next_btn.setObjectName("")
         self.next_btn.setStyleSheet("")
@@ -49,14 +52,18 @@ class RunPage(Page):
         self._thread: QThread | None = None
         self._worker: Worker | None = None
         self.close_when_done = False            # la fenêtre a été fermée pendant un calcul
-        # --- résumé
+        # --- résumé + priorités + lancement
         f, lay = card()
         self.summary = QLabel()
-        self.summary.setTextFormat(Qt.RichText)
+        self.summary.setTextFormat(Qt.TextFormat.RichText)
         self.summary.setWordWrap(True)
         lay.addWidget(self.summary)
+        self.prio_panel = PrioritiesPanel()
+        self.prio_panel.changed.connect(self._refresh_summary)
+        self.prio_box = Collapsible("Étudiants prioritaires (facultatif)", self.prio_panel)
+        lay.addWidget(self.prio_box)
         row = QHBoxLayout()
-        self.run_btn = QPushButton("Repartition")
+        self.run_btn = QPushButton("Lancer la répartition")
         self.run_btn.setObjectName("primary")
         self.run_btn.setStyleSheet("padding: 14px 40px; font-size: 13pt;")
         self.run_btn.clicked.connect(self.start)
@@ -107,25 +114,33 @@ class RunPage(Page):
 
     # ------------------------------------------------------------------------ cycle de vie
     def on_enter(self):
+        st = self.state
+        students = st.validation.students if st.validation and st.validation.ok else []
+        self.prio_panel.set_students(students, st.cfg.n_prefs, st.cfg.n_blocs, st.cfg)
+        self.prio_panel.set_priorities(st.priorities)
+        self.prio_box.set_expanded(bool(st.priorities.students))
+        self._refresh_summary()
+        self.run_btn.setEnabled(bool(students))
+
+    def _refresh_summary(self):
         st, c = self.state, self.state.cfg
         n = len(st.validation.students) if st.validation and st.validation.ok else 0
-        dates = "".join(f"<br>&nbsp;&nbsp;• {c.bloc_title(t)}" for t in range(c.n_blocs))
+        prio = self.prio_panel.priorities()
+        blocs = ""
+        if c.n_blocs > 1:
+            blocs = f"<br>{c.n_blocs} blocs :" + "".join(f"<br>&nbsp;&nbsp;• {c.bloc_title(t)}" for t in range(c.n_blocs))
         self.summary.setText(
-            f"<b>{c.title}</b><br>{n} étudiants — {len(c.groups)} groupes ({sum(c.capacities)} places par bloc) — "
-            f"{c.n_prefs} préférences — coût « {c.cost_function} »<br>"
-            f"{c.n_blocs} bloc(s) :{dates}<br>"
-            f"{len(st.priorities.weights)} étudiant(s) prioritaire(s)"
-            + (f" (poids moyen {sum(st.priorities.weights.values()) / len(st.priorities.weights):.2f})"
-               if st.priorities.weights else "")
-            + (f"<br>Garantie : rang ≤ {st.priorities.guarantee_rank} pour les prioritaires"
-               if st.priorities.guarantee_rank and st.priorities.weights else ""))
-        self.run_btn.setEnabled(n > 0)
+            f"<b>{c.title}</b><br>{n} étudiants — {len(c.groups)} groupes ({sum(c.capacities)} places"
+            f"{' par bloc' if c.n_blocs > 1 else ''}) — {c.n_prefs} préférences — coût « {c.cost_function} »{blocs}"
+            + (f"<br>{len(prio.students)} étudiant(s) prioritaire(s), rang garanti ≤ {prio.guarantee_rank}"
+               if prio.students else ""))
 
     def start(self):
         st = self.state
         if self.is_running() or not (st.validation and st.validation.ok):
             return
-        errs = st.priorities.validate(st.cfg) if st.priorities.weights else []
+        st.priorities = self.prio_panel.priorities()
+        errs = st.priorities.validate(st.cfg)
         if errs:
             self.result_banner.set("❌ <b>Priorités invalides</b><br>" + "<br>".join(errs), "bad")
             return
@@ -159,6 +174,7 @@ class RunPage(Page):
         """Pendant un calcul, rien ne doit modifier l'état partagé : seul « Annuler » reste actif."""
         for b in (self.run_btn, self.back_btn, self.next_btn):
             b.setEnabled(not busy)
+        self.prio_panel.setEnabled(not busy)
         self.cancel_btn.setVisible(busy)
         self.cancel_btn.setEnabled(busy)
         self.cancel_btn.setText("Annuler")
@@ -167,10 +183,13 @@ class RunPage(Page):
     def _thread_finished(self):
         """Le fil est réellement terminé : on peut le libérer, et fermer si l'utilisateur l'avait demandé."""
         thread, self._thread, self._worker = self._thread, None, None
-        thread.deleteLater()
+        if thread is not None:
+            thread.deleteLater()
         if self.close_when_done:
             self.window().close()
-            QApplication.instance().quit()
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
 
     def _done(self, out):
         self._set_busy(False)
@@ -223,7 +242,7 @@ class RunPage(Page):
     def off_list_text(run, limit: int = 8) -> str:
         """Explication des affectations hors préférences, avec les étudiants concernés."""
         cfg, r = run.cfg, run.result
-        who = [f"{run.students[i].id} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
+        who = [f"{run.students[i].label} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
                f"{cfg.group_names[r.assignment[i][t]]})" for i, t in r.off_list]
         more = f" … et {len(who) - limit} autre(s)" if len(who) > limit else ""
         return (f"<b>{len(who)} affectation(s) hors des préférences.</b> Aucune répartition ne permettait de placer "
@@ -236,23 +255,29 @@ class RunPage(Page):
     def _stamp(self) -> str:
         return date.today().isoformat()
 
+    def _run_data(self) -> RunData:
+        if self.state.run is None:
+            raise RuntimeError("Aucune répartition calculée.")
+        return self.state.run
+
     # Les modules d'export (openpyxl, matplotlib) ne sont chargés qu'au premier enregistrement :
     # ils ne ralentissent pas le démarrage de l'application.
     def save_excel(self, path):
         from repartition.export_excel import build_excel
-        build_excel(self.state.run, path)
+        build_excel(self._run_data(), path)
 
     def save_pdf(self, path):
         from repartition.report_pdf import build_pdf
-        build_pdf(self.state.run, path)
+        build_pdf(self._run_data(), path)
 
     def save_zip(self, path):
         from repartition.report_pdf import build_pdf
         from repartition.repro_zip import build_zip
+        run = self._run_data()
         with tempfile.TemporaryDirectory() as td:
             pdf = Path(td) / "statistiques_et_resultats.pdf"
-            build_pdf(self.state.run, pdf)
-            build_zip(self.state.run, path, extra={"output/statistiques_et_resultats.pdf": pdf})
+            build_pdf(run, pdf)
+            build_zip(run, path, extra={"output/statistiques_et_resultats.pdf": pdf})
 
     def _download(self, title, default, flt, fn):
         if not self.state.run or not self.state.run.result.ok:

@@ -1,3 +1,5 @@
+import pytest
+
 from repartition.config import Config, Group, Priorities
 
 
@@ -55,26 +57,31 @@ def test_roundtrip(tmp_path):
     assert c2.to_dict() == c.to_dict()
 
 
-def test_priorities_default_empty_weight_3():
+def test_priorities_default_empty_first_choice():
     p = Priorities()
-    assert p.weights == {} and p.default_weight == 3.0
-    assert Priorities.from_dict(p.to_dict()).default_weight == 3.0
+    assert p.students == [] and p.guarantee_rank == 1 and not p.active
+    assert Priorities.from_dict(p.to_dict()) == p
+    assert p.validate(good()) == []                                 # liste vide : rien à vérifier
 
 
 def test_priorities_guarantee_validation_and_roundtrip():
-    from repartition.config import Config, Group, Priorities
     cfg = Config(n_blocs=2, n_prefs=4, groups=[Group(f"G{i}", 5) for i in range(4)])
-    assert Priorities(guarantee_rank=1).validate(cfg)           # < nombre de blocs
-    assert Priorities(guarantee_rank=5).validate(cfg)           # > préférences
-    p = Priorities(weights={"a": 3.0}, guarantee_rank=2)
-    assert p.validate(cfg) == []
-    assert Priorities.from_dict(p.to_dict()).guarantee_rank == 2
-    assert Priorities.from_dict({"weights": {}}).guarantee_rank == 0     # anciennes archives
+    assert Priorities(["a"], guarantee_rank=1).validate(cfg)        # < nombre de blocs
+    assert Priorities(["a"], guarantee_rank=5).validate(cfg)        # > préférences
+    assert Priorities(["a"], guarantee_rank=0).validate(cfg)
+    p = Priorities(students=["a", "b"], guarantee_rank=2)
+    assert p.validate(cfg) == [] and p.active
+    assert Priorities.from_dict(p.to_dict()) == p
+
+
+def test_priorities_from_old_archives_with_weights():
+    p = Priorities.from_dict({"default_weight": 3.0, "weights": {"a": 3.0, "b": 5.0}, "guarantee_rank": 0})
+    assert p.students == ["a", "b"] and p.guarantee_rank == 1
+    with pytest.raises(ValueError):
+        Priorities.from_dict({"students": "a", "guarantee_rank": "x"})
 
 
 def test_from_dict_rejects_wrong_types_with_field_name():
-    import pytest
-    from repartition.config import Config
     ok = Config.example().to_dict()
     assert Config.from_dict(ok).validate() == []
     assert Config.from_dict({**ok, "inconnu": 1}).validate() == []          # clé inconnue ignorée
@@ -87,8 +94,6 @@ def test_from_dict_rejects_wrong_types_with_field_name():
 
 
 def test_load_reports_unreadable_json(tmp_path):
-    import pytest
-    from repartition.config import Config
     p = tmp_path / "c.json"
     p.write_text("{pas du json", encoding="utf-8")
     with pytest.raises(ValueError, match="JSON illisible"):
@@ -102,8 +107,17 @@ def test_invalid_date_is_a_validation_error_not_a_crash():
     assert any("date invalide" in e for e in c.validate())
 
 
-def test_priorities_from_dict_rejects_bad_weights():
-    import pytest
-    from repartition.config import Priorities
+def test_presets_are_named_files_in_appdata(tmp_path, monkeypatch):
+    monkeypatch.setenv("REPARTITION_APPDATA", str(tmp_path))
+    from ui.state import delete_preset, list_presets, load_preset, preset_name, save_preset
+    assert preset_name("Stages: hiver/2027 ") == "Stages_ hiver_2027"
     with pytest.raises(ValueError):
-        Priorities.from_dict({"weights": {"a": "fort"}})
+        preset_name("  ")
+    assert save_preset("Hiver", good()) == "Hiver" and list_presets() == ["Hiver"]
+    assert load_preset("Hiver").to_dict() == good().to_dict()
+    (tmp_path / "presets" / "Cassé.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_preset("Cassé")
+    delete_preset("Hiver")
+    delete_preset("Hiver")                                           # idempotent
+    assert list_presets() == ["Cassé"]

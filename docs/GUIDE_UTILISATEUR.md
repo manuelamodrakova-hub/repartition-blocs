@@ -2,15 +2,15 @@
 
 Ce guide s'adresse à la personne qui organise la répartition (aucune connaissance technique requise).
 Pour comprendre ce que calcule le programme, voir [ALGORITHME.md](ALGORITHME.md) ; pour la liste complète des
-fonctions, voir [FONCTIONNALITES.md](FONCTIONNALITES.md).
+fonctions, voir [FONCTIONNALITES.md](FONCTIONNALITES.md). Ce guide s'ouvre aussi depuis l'écran d'accueil de
+l'application (bouton *Guide d'utilisation*).
 
 ## En bref
 
-1. **Configurer** les groupes, leurs places, le nombre de blocs.
-2. **Récolter** les préférences des étudiants (formulaire Google généré par l'application, ou votre propre fichier Excel).
-3. **Charger** le fichier de réponses : l'application le vérifie.
-4. *(Facultatif)* Désigner des **étudiants prioritaires**.
-5. **Lancer** la répartition, puis **télécharger** l'Excel, le PDF et l'archive.
+1. **Configurer** les groupes et leurs places, et le nombre de groupes que chaque étudiant a classés.
+2. **Charger** le fichier Excel des préférences : l'application le vérifie.
+3. **Lancer** la répartition (après avoir, si besoin, désigné des étudiants prioritaires), puis **enregistrer**
+   l'Excel, le PDF et l'archive.
 
 Tout se calcule sur votre ordinateur : rien n'est envoyé sur Internet.
 
@@ -21,125 +21,91 @@ Tout se calcule sur votre ordinateur : rien n'est envoyé sur Internet.
   *Informations complémentaires* puis *Exécuter quand même*.
 - **Mac** : clic droit sur l'application → *Ouvrir* → *Ouvrir* (première fois seulement).
 
-Une barre en haut de la fenêtre indique les 5 étapes : **Configuration → Choix → Données → Priorités →
-Répartition**. Chaque page a un bouton *Retour* ; le bouton de droite fait avancer (*Continuer*, puis *Nouvelle
-répartition* à la fin pour recommencer).
+## Écran d'accueil
+
+| Bouton | Effet |
+|---|---|
+| **Nouvelle répartition** | Part d'une configuration vierge. |
+| **Reprendre la dernière configuration** | Recharge les groupes, places et réglages de la dernière répartition lancée (mémorisés automatiquement). |
+| **Ouvrir une archive ZIP…** | Recharge une répartition déjà effectuée à partir de son *archive de reproductibilité* : configuration, étudiants prioritaires et fichier des préférences. Pratique pour relancer avec une capacité modifiée. |
+| **Préréglages** | Configurations enregistrées sous un nom depuis la page Configuration (par exemple « Stages hiver »). *Utiliser ce préréglage* ou *Supprimer*. |
+| **Guide d'utilisation** | Ce document. |
+
+Une fois une répartition commencée, une barre en haut de la fenêtre indique les 3 étapes : **Configuration →
+Données étudiantes → Répartition**. Chaque page a un bouton *Retour* ; le bouton de droite fait avancer.
 
 ---
 
 ## Étape 1 — Configuration
 
-Deux onglets.
-
-### Onglet *General*
-
 | Réglage | Explication |
 |---|---|
-| **Un seul bloc / Plusieurs blocs** | Un bloc = chaque étudiant va dans un seul groupe. Plusieurs blocs = il passe par plusieurs groupes **différents**, un par bloc. |
-| **Numéro de blocs** *(plusieurs blocs seulement)* | De 2 à 12. |
-| **Nombre de préférences** | Combien de groupes chaque étudiant classe (1 à 20). Il doit être **≤ au nombre de groupes**. Si un étudiant ne peut pas être placé dans l'un de ses choix, il est placé **en dernier recours** dans un autre groupe (voir l'étape 5). |
-| **Groupes** | Tableau *nom* / *capacité*. La capacité = **places par bloc**. Boutons *+ Ajouter un groupe* et *Supprimer la sélection*. |
+| **Titre** | Apparaît dans les rapports. |
+| **Nombre de préférences par étudiant** | Combien de groupes chaque étudiant a classés (1 à 20). Il doit être **≤ au nombre de groupes**. Si un étudiant ne peut pas être placé dans l'un de ses choix, il est placé **en dernier recours** dans un autre groupe (voir l'étape 3). |
+| **Groupes** | Tableau *nom* / *places*. Boutons *+ Ajouter un groupe*, *Supprimer la sélection*, *Exemple* (12 groupes de démonstration), *Tout effacer*. |
 
-Sous le tableau, un résumé indique le nombre de groupes et le total de places par bloc. Le total doit être au moins
-égal au nombre d'étudiants.
-
-Boutons en bas : **Charger une configuration…** / **Enregistrer la configuration…** (fichier JSON, utile pour
-réutiliser les groupes d'une année à l'autre), **Dernière configuration**, **Exemple** (12 groupes de démonstration), **Tout effacer**. La
-dernière configuration utilisée est **mémorisée automatiquement** ; l'application démarre vierge et le bouton
-**Dernière configuration** la recharge.
+Sous le tableau, un résumé indique le nombre de groupes et le total de places, qui doit être au moins égal au
+nombre d'étudiants.
 
 > Les noms de groupes doivent être uniques (majuscules et accents ne comptent pas) et exactement ceux que les étudiants
-> utiliseront dans leurs réponses.
+> utilisent dans leurs réponses.
 
-### Onglet *Personalisation*
+**Enregistrer comme préréglage…** mémorise cette configuration sous un nom : elle apparaît ensuite sur l'écran
+d'accueil. La dernière configuration utilisée est de toute façon mémorisée automatiquement.
+
+### Options avancées
+
+Repliées par défaut ; les valeurs par défaut conviennent dans presque tous les cas.
 
 | Réglage | Explication |
 |---|---|
-| **Titre** | Apparaît dans le PDF et le formulaire. |
-| **Blocs** | Libellé (« Bloc 1 » par défaut) et dates de début/fin, facultatifs. Le bouton ✕ efface une date. |
-| **Fonction de coût** | *Rang*, *Rang au carré* (**défaut**) ou *Exponentielle*. Voir ci-dessous. |
+| **Fonction de coût** | *Rang au carré* (**défaut**, recommandé : évite qu'un étudiant se retrouve très loin de ses vœux), *Rang* (maximise la moyenne, certains étudiants peuvent être mal servis), *Exponentielle* (évite très fortement les derniers choix). |
 | **Limite de temps** | Durée maximale de calcul (5 à 3 600 s ; 120 s par défaut). Largement suffisante en pratique. |
+| **Plusieurs blocs** | Pour une répartition sur plusieurs périodes : chaque étudiant suit alors un groupe **différent** à chaque bloc, et les places sont *par bloc*. Choisissez le nombre de blocs (2 à 12) et, facultativement, un libellé et des dates par bloc (le bouton ✕ efface une date). |
 
-**Quelle fonction de coût choisir ?**
-
-- *Rang au carré* : recommandé. Évite qu'un étudiant se retrouve très loin de ses vœux, quitte à accepter des 2e ou
-  3e choix plus nombreux.
-- *Rang* : maximise le nombre de premiers choix en moyenne, mais certains étudiants peuvent être mal servis.
-- *Exponentielle* : évite très fortement les derniers choix.
-
-Quand la configuration est invalide, le bouton *Continuer* reste bloqué et le motif est affiché (nom vide, capacité
+Quand la configuration est invalide, le bouton *Continuer* reste bloqué et le motif est affiché (nom vide, place
 < 1, doublon de nom, nombre de blocs supérieur au nombre de groupes, date de fin avant le début, etc.).
 
 ---
 
-## Étape 2 — Choix : comment récolter les préférences ?
-
-Deux boutons :
-
-- **Continuer vers Données Étudiantes** : vous avez déjà un fichier de réponses.
-- **Générer formulaire** : l'application prépare un **formulaire Google**.
-
-### Générer le formulaire Google
-
-La page affiche le guide pas à pas et trois boutons : **Enregistrer le script et le guide…** (produit
-`formulaire_google.gs`, le script Google Apps Script, et le guide), **Copier le script** et **Ouvrir
-script.google.com**.
-
-Marche à suivre :
-
-1. Allez sur <https://script.google.com> et créez un **nouveau projet**.
-2. Collez le contenu du fichier `.gs`, enregistrez.
-3. Choisissez la fonction `creerFormulaire` et cliquez **Exécuter** ; autorisez l'accès à Google.
-4. Ouvrez le **journal d'exécution** : le lien du formulaire (à envoyer aux étudiants) et le lien d'édition s'y
-   affichent.
-
-Le formulaire est une **grille** : lignes = *Choix 1 … Choix N*, colonnes = groupes, **une seule réponse par
-colonne**. Un étudiant ne peut donc **pas choisir deux fois le même groupe**. Le formulaire collecte l'adresse
-e-mail et limite à une réponse par personne (si votre compte le permet).
-
-> ⚠ Ce script n'a pas encore été exécuté dans Google : à la première utilisation, faites un essai (y compris
-> tenter de choisir deux fois le même groupe) avant de l'envoyer aux étudiants. La restriction de connexion
-> demande un compte Google Workspace ; si elle n'est pas disponible, un avertissement est simplement journalisé.
-
-Une fois les réponses récoltées, exportez-les depuis Google Forms (*Réponses → Lier à Sheets → Fichier →
-Télécharger → .xlsx*) et passez à l'étape 3.
-
----
-
-## Étape 3 — Données étudiantes
+## Étape 2 — Données étudiantes
 
 ### Préparer le fichier
 
-Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Le fichier doit contenir :
+Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Une ligne par étudiant, avec :
 
-- une **colonne d'identification** : *ID* / *Code* / *Matricule*, ou *Nom* + *Prénom*, ou *E-mail* ;
-- N colonnes de préférences **nommées « Choix 1 », « Choix 2 », … « Choix N »** (les en-têtes de type « 1er
-  choix », « Choix 1 [Groupe] » etc. sont aussi reconnus) ;
-- facultatif : une colonne d'horodatage (*Horodateur*, *Timestamp*…).
+- une colonne **Numéro d'étudiant** (en-têtes reconnus : « Numéro d'étudiant », « N° étudiant », « ID »,
+  « Matricule », « Student ID »…). À défaut, les colonnes **Nom** et **Prénom** identifient l'étudiant, mais deux
+  homonymes seraient alors confondus : préférez le numéro ;
+- des colonnes **Nom** et **Prénom** (facultatives si un numéro existe : elles servent à l'affichage) ;
+- N colonnes de préférences **nommées « Choix 1 », « Choix 2 », … « Choix N »** (« 1er choix », « Choix 1 [Groupe] »,
+  etc. sont aussi reconnus) ;
+- facultatif : une colonne d'horodatage (*Horodateur*, *Timestamp*…) si un étudiant peut avoir répondu plusieurs
+  fois.
 
-Le bouton **Télécharger un modèle Excel…** crée un fichier prêt à remplir (en-têtes corrects, exemple, et feuille
-des groupes autorisés).
+L'adresse e-mail n'est jamais utilisée pour identifier un étudiant (elle est simplement recopiée dans les exports).
 
-Les lignes d'en-tête peuvent être précédées de quelques lignes vides ; la première feuille contenant des colonnes
-« Choix » est utilisée.
+Le bouton **Télécharger un modèle Excel…** crée un fichier prêt à remplir (en-têtes corrects, ligne d'exemple, et
+feuille des groupes autorisés). Les lignes d'en-tête peuvent être précédées de quelques lignes vides ; la première
+feuille contenant des colonnes « Choix » est utilisée.
 
 ### Charger le fichier
 
-Cliquez **Parcourir…** ou glissez-déposez le fichier dans la zone prévue. Il est **immédiatement validé**. Deux réglages :
+Cliquez **Parcourir…** ou glissez-déposez le fichier dans la zone prévue. Il est **immédiatement vérifié** ; une ligne
+indique par quelle colonne les étudiants sont identifiés.
 
-- **Identification des étudiants** : si plusieurs colonnes d'identité existent, choisissez celle qui identifie
-  chaque étudiant (ID, Nom + Prénom, ou e-mail). La validation se refait aussitôt.
-- **Tolérer les doublons de choix** : si une personne a mis le même groupe deux fois, par défaut c'est une
-  **erreur** ; cochée, c'est un avertissement et la deuxième occurrence est **ignorée**.
-
-### Lire le résultat de la validation
+### Lire le résultat de la vérification
 
 La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un message.
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · doublon de choix · identifiant manquant · capacité totale insuffisante · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
-| **Avertissement** | Colonnes « Choix » en trop (ignorées) · doublon toléré · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) | On peut continuer. |
+| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · choix en double · numéro manquant · places insuffisantes · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Avertissement** | Colonnes « Choix » en trop (ignorées) · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) · choix en double ignoré | On peut continuer. |
+
+**Choix en double.** Si un étudiant a classé deux fois le même groupe, c'est une erreur. Un bouton **Ignorer les choix
+en double et continuer** apparaît alors : le choix répété est laissé vide et le fichier est accepté. Le bouton
+*Ne plus ignorer…* revient en arrière.
 
 Si tout est correct, un **aperçu** des premiers étudiants s'affiche et le bouton *Continuer* devient actif.
 
@@ -148,64 +114,63 @@ Corrigez soit le fichier, soit le nom du groupe à l'étape 1 (ne mélangez pas 
 
 ---
 
-## Étape 4 — Priorités *(facultatif)*
+## Étape 3 — Répartition
 
-Par défaut, **tout le monde est traité de la même façon** (liste vide). Cette étape sert à favoriser certains
-étudiants (raison impérieuse, situation particulière…).
+La page rappelle la configuration (étudiants, groupes, places, préférences, fonction de coût).
 
-- **Poids par défaut** (3) : plus il est élevé, plus l'étudiant a de chances d'obtenir ses premiers choix. Bouton
-  *Appliquer à toute la liste* pour uniformiser.
-- **Garantir aux prioritaires un choix de rang ≤** : 0 (« aucune garantie ») par défaut. Avec par exemple 1, **chaque
-  prioritaire obtient son premier choix**, sans exception ; avec 2, l'un de ses deux premiers choix. Contrairement au
-  poids, c'est une **règle stricte** : si elle est impossible à tenir (trop de prioritaires pour le même groupe), le calcul
-  s'arrête et indique quels groupes sont surdemandés. Avec plusieurs blocs, le rang garanti doit être au moins égal au
-  nombre de blocs.
-- **Ajouter** : tapez dans le champ de recherche (le nom se complète), puis *Ajouter*.
-- **Coller une liste…** : un identifiant par ligne, tels qu'ils apparaissent dans votre fichier.
-- Le **poids** de chaque étudiant se règle individuellement dans le tableau (1 à 100).
+### Étudiants prioritaires *(facultatif, section repliée)*
+
+Par défaut, **tout le monde est traité de la même façon**. Cette section sert à garantir certains étudiants (raison
+impérieuse, situation particulière…) :
+
+- **Rang garanti** : 1 (défaut) = chaque étudiant de la liste obtient **son premier choix** ; 2 = l'un de ses deux
+  premiers choix ; etc. C'est une **règle stricte** : si elle est impossible à tenir (trop de prioritaires pour le même
+  groupe), un bandeau orange l'indique **dès que vous modifiez la liste**, avec les groupes surdemandés ; le calcul
+  s'arrêterait de toute façon sur *Infaisable*. Avec plusieurs blocs, le rang garanti est au moins égal au nombre de
+  blocs.
+- **Ajouter** : tapez un nom ou un numéro d'étudiant (la liste, triée par nom, propose les correspondances), puis
+  *Ajouter* ou Entrée. Un texte qui ne correspond à aucun étudiant du fichier — ou à plusieurs — est refusé.
+- **Coller une liste…** : un étudiant par ligne (numéro, ou « Nom Prénom »).
 - *Retirer la sélection*, *Vider la liste*.
 
-> Un poids de 3 signifie que chaque « pas de déception » de cet étudiant compte 3 fois plus dans le calcul. C'est
-> une **forte préférence**, pas une garantie. Pour une garantie, utilisez le rang garanti ci-dessus. Voir
-> [ALGORITHME.md §5](ALGORITHME.md).
+### Lancer
 
-Un compteur indique le nombre d'étudiants prioritaires, ou « Aucune priorité (par défaut) ».
-
----
-
-## Étape 5 — Répartition
-
-La page rappelle la configuration (étudiants, groupes, blocs, préférences, fonction de coût, priorités).
-
-1. Cliquez **Repartition**. Une barre de progression tourne ; la fenêtre reste utilisable. Le bouton **Annuler**
-   interrompt le calcul (rien n'est conservé ; vous pouvez relancer ensuite).
+1. Cliquez **Lancer la répartition**. Une barre de progression tourne ; la fenêtre reste utilisable. Le bouton
+   **Annuler** interrompt le calcul (rien n'est conservé ; vous pouvez relancer ensuite).
 2. Le **journal d'exécution** affiche la taille du modèle, le statut, l'objectif et la durée. Typiquement, moins
    d'une seconde à quelques secondes.
-3. À la fin, des **indicateurs** apparaissent (étudiants, rang moyen, % de 1er choix, etc.) et trois boutons de
-   téléchargement sont actifs.
+3. À la fin, des **indicateurs** apparaissent (étudiants, rang moyen, % de 1er choix, etc.) et trois boutons
+   d'enregistrement sont actifs.
 
 **Statuts possibles**
 
-- **Optimal** : meilleure solution possible. 
-- **Réalisable (limite de temps atteinte)** : solution valide, optimalité non prouvée ; relancez avec une limite de temps plus grande.
+- **Optimal** : meilleure solution possible.
+- **Réalisable (limite de temps atteinte)** : solution valide, optimalité non prouvée ; relancez avec une limite de
+  temps plus grande (options avancées).
 - **Infaisable** : voir « Dépannage » ci-dessous.
 
 **Groupe hors des préférences.** Si les choix d'un étudiant ne peuvent pas tous être satisfaits (groupes pleins), il est
 placé **en dernier recours** dans un groupe qu'il n'a pas listé (rang N+1). Le nombre de ces affectations est **réduit au
-minimum**. Un bandeau orange l'indique alors, avec **le nom des étudiants concernés et leur groupe** ; sinon un bandeau vert
-confirme que tous les étudiants sont placés dans un de leurs choix. Ce groupe est choisi sans préférence de l'étudiant :
-vous pouvez le recontacter, ou augmenter des capacités et relancer.
+minimum**. Un bandeau orange l'indique alors, avec **le nom des étudiants concernés et leur groupe** ; sinon un bandeau
+vert confirme que tous les étudiants sont placés dans un de leurs choix. Ce groupe est choisi sans préférence de
+l'étudiant : vous pouvez le recontacter, ou augmenter des places et relancer.
 
-### Les trois téléchargements
+**Même résultat à chaque relance.** Quand plusieurs répartitions ont exactement le même coût, l'application en retient
+toujours la même (départage déterministe), même si l'ordre des lignes du fichier change. Relancer avec les mêmes données
+redonne donc la même affectation, étudiant par étudiant.
+
+### Les trois enregistrements
 
 | Bouton | Fichier | Contenu |
 |---|---|---|
-| **Répartition finale (Excel)** | `.xlsx` | *Vue étudiants* : une ligne par étudiant (identité, groupe et rang obtenus à chaque bloc, rang moyen ; prioritaires en jaune). *Vue groupes-blocs* : pour chaque bloc, la liste des étudiants de chaque groupe avec capacité et effectif. |
-| **Statistiques et résultats (PDF)** | `.pdf` | Rapport A4 de 5 à 6 pages : synthèse, distribution des rangs, remplissage et rang moyen par groupe, demande vs capacité, popularité, comparaison entre blocs (si plusieurs), tableau récapitulatif par groupe. |
-| **Archive de reproductibilité (ZIP)** | `.zip` | Tout pour justifier et rejouer le résultat : fichier source, préférences normalisées, configuration, résultats, journal, copie exacte du solveur, script `reproduce.py`, README et empreintes SHA-256. Inclut aussi l'Excel et le PDF. |
+| **Répartition finale (Excel)** | `.xlsx` | *Vue étudiants* : une ligne par étudiant (numéro, nom, groupe et rang obtenus, rang moyen ; prioritaires en jaune). *Vue groupes-blocs* : la liste des étudiants de chaque groupe avec places et effectif. |
+| **Statistiques et résultats (PDF)** | `.pdf` | Rapport A4 de 5 pages (6 avec plusieurs blocs) : synthèse, distribution des rangs, remplissage et rang moyen par groupe, demande vs places, popularité, tableau récapitulatif par groupe. |
+| **Archive de reproductibilité (ZIP)** | `.zip` | Tout pour justifier, rejouer et rouvrir le résultat : fichier source, préférences normalisées, configuration, priorités, résultats, journal, copie exacte du solveur, script `reproduce.py`, README et empreintes SHA-256. Inclut aussi l'Excel et le PDF. S'ouvre depuis l'écran d'accueil. |
 
 > 🔒 Ces fichiers contiennent les **noms et préférences** des étudiants : ne les partagez qu'avec les personnes
-> autorisées. Pour diffuser un résultat, utilisez une version anonymisée (ex. codes à la place des noms).
+> autorisées. Pour diffuser un résultat, utilisez une version anonymisée (ex. numéros à la place des noms).
+
+**Nouvelle répartition** (en bas à droite) revient à l'écran d'accueil et efface les données chargées.
 
 ---
 
@@ -213,29 +178,33 @@ vous pouvez le recontacter, ou augmenter des capacités et relancer.
 
 | Message / symptôme | Cause probable | Que faire |
 |---|---|---|
-| « Capacité totale insuffisante » | Moins de places que d'étudiants. | Augmenter des capacités (étape 1). |
-| **Infaisable** après le calcul | Rare sans rang garanti : capacités totales insuffisantes, ou plus de blocs que de groupes. | Augmenter des capacités ou réduire le nombre de blocs. |
-| **Infaisable** avec un rang garanti | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des capacités. |
+| « Capacité totale insuffisante » | Moins de places que d'étudiants. | Augmenter des places (étape 1). |
+| « Aucune colonne d'identification des étudiants » | Pas de colonne numéro d'étudiant ni de couple Nom + Prénom. | Ajouter une colonne « Numéro d'étudiant » (ou Nom et Prénom). |
+| **Infaisable** après le calcul | Rare sans étudiants prioritaires : places insuffisantes, ou plus de blocs que de groupes. | Augmenter des places ou réduire le nombre de blocs. |
+| **Infaisable** avec des étudiants prioritaires | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des places. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
 | « Étudiant présent plusieurs fois… aucune colonne horodatage » | Doublons d'étudiants impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
-| « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cocher *Tolérer les doublons*. |
+| « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cliquer *Ignorer les choix en double*. |
 | Fichier `.xls` non lu | Ancien format Excel. | *Enregistrer sous* → `.xlsx`. |
 | Windows/Mac bloque le lancement | Application non signée. | Voir « Démarrer l'application ». |
-| Résultat différent en relançant | Plusieurs solutions de **même coût** : l'application ne départage pas ces égalités et le solveur peut en retourner une autre (surtout si l'ordre des lignes du fichier change). | Normal : le coût total est identique, pas forcément chaque affectation. **Conservez le fichier Excel ou l'archive ZIP de la répartition retenue** : relancer ne garantit pas de retrouver les mêmes placements. |
+| « Départage interrompu par la limite de temps » dans le journal | Le calcul a atteint la limite de temps pendant le départage. | Le coût reste optimal ; augmenter la limite de temps pour une affectation reproductible. |
 
 ## Où sont mes réglages ?
 
-La dernière configuration est enregistrée dans `last_config.json` :
+La dernière configuration (`last_config.json`) et les préréglages (dossier `presets`) sont enregistrés dans :
 
 - Windows : `%APPDATA%\RepartitionBlocs`
 - Mac : `~/Library/Application Support/RepartitionBlocs`
 
+Aucune donnée d'étudiant n'y est conservée (sauf le fichier d'une archive ZIP ouverte, dans `archive_ouverte`,
+remplacé à chaque ouverture).
+
 ## Ce que l'application ne fait pas (encore)
 
 - Imposer ou interdire un groupe pour un étudiant donné (le rang garanti des priorités s'en rapproche).
-- Choisir, pour un étudiant placé hors de ses préférences, un groupe qui lui convient (voir étape 5).
-- Lire les remarques libres du formulaire ni les préférences de dates (A/B/C).
+- Choisir, pour un étudiant placé hors de ses préférences, un groupe qui lui convient (voir étape 3).
+- Lire des remarques libres ou des préférences de dates.
 - Imposer un effectif minimum par groupe.
 
-Pour ces cas, utilisez les **priorités** (poids ou rang garanti) ou ajustez le résultat à la main après export.
+Pour ces cas, utilisez les **étudiants prioritaires** ou ajustez le résultat à la main après export.

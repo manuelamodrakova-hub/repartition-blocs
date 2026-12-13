@@ -1,7 +1,7 @@
 """Tests directs des étapes de la validation (sans fichier)."""
 import pandas as pd
 
-from repartition.validation import (Student, _Answer, find_choice_columns, id_strategies,
+from repartition.validation import (Student, _Answer, detect_identity, find_choice_columns, id_strategies,
                                     keep_one_answer_per_student, parse_prefs)
 
 CANON = {"chirurgie": "Chirurgie", "pediatrie": "Pédiatrie", "orl": "ORL"}
@@ -16,11 +16,17 @@ def test_find_choice_columns_missing_and_extra():
     assert find_choice_columns(COLS, 3) == ({1: "Choix 1", 2: "Choix 2", 3: "Choix 3"}, [])
 
 
-def test_id_strategies_order_and_fallback():
+def test_detect_identity_columns():
+    ident = detect_identity(["Horodateur", "Adresse e-mail", "Numéro d'étudiant", "Nom", "Prénom", "Choix 1"])
+    assert ident == {"id": "Numéro d'étudiant", "nom": "Nom", "prenom": "Prénom", "email": "Adresse e-mail",
+                     "time": "Horodateur"}
+
+
+def test_id_strategies_order_without_email():
     ident = {"id": "Code", "nom": "Nom", "prenom": "Prénom", "email": "E-mail"}
-    assert [v for v in id_strategies([], ident, []).values()] == [["Code"], ["Nom", "Prénom"], ["E-mail"]]
-    assert id_strategies(["Qui", "Choix 1"], {}, ["Choix 1"]) == {"Colonne « Qui »": ["Qui"]}
-    assert id_strategies(["Choix 1"], {}, ["Choix 1"]) == {}
+    assert list(id_strategies(ident).values()) == [["Code"], ["Nom", "Prénom"]]
+    assert id_strategies({"email": "E-mail"}) == {}
+    assert id_strategies({"nom": "Nom"}) == {}                        # Nom sans Prénom : insuffisant
 
 
 def test_parse_prefs_normalises_names():
@@ -37,9 +43,15 @@ def test_parse_prefs_reports_each_problem_with_its_column():
 
 def test_parse_prefs_duplicate_is_error_or_tolerated():
     prefs, issues = parse_prefs(["ORL", "ORL", "Chirurgie"], COLS, CANON, "S1", 3, False)
-    assert issues[0].severity == "Erreur" and "Choix 1" in issues[0].message
+    assert issues[0].severity == "Erreur" and "Choix 1" in issues[0].message and issues[0].code == "doublon"
     prefs, issues = parse_prefs(["ORL", "ORL", "Chirurgie"], COLS, CANON, "S1", 3, True)
     assert prefs == ["ORL", "", "Chirurgie"] and issues[0].severity == "Avertissement"
+
+
+def test_student_label():
+    assert Student("12", {}, [], name="Dupont Marie").label == "Dupont Marie (12)"
+    assert Student("Dupont Marie", {}, [], name="Dupont Marie").label == "Dupont Marie"
+    assert Student("12", {}, []).label == "12"
 
 
 def _answer(sid, row, stamp=pd.NaT, pref="ORL"):

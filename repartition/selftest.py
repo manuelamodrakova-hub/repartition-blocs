@@ -26,7 +26,7 @@ def run_selftest(out_dir: str | Path | None = None) -> list[str]:
     rnd = random.Random(0)
     students = [Student(f"Etudiant {i}", {"Nom": f"Nom{i}"}, rnd.sample(cfg.group_names, cfg.n_prefs))
                 for i in range(120)]
-    run = pipeline.run(cfg, students, Priorities(weights={"Etudiant 1": 3.0}))
+    run = pipeline.run(cfg, students, Priorities(students=["Etudiant 1"], guarantee_rank=2))
     if not run.result.ok or run.result.status != "Optimal":
         raise RuntimeError(f"solveur : {run.result.status} {run.result.message}")
     steps.append(f"solveur ({run.result.runtime:.2f} s)")

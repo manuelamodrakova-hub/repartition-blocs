@@ -10,7 +10,6 @@ from .solver import COST_FUNCTIONS
 
 MAX_BLOCS = 12
 MAX_PREFS = 20
-DEFAULT_PRIORITY_WEIGHT = 3.0
 
 
 @dataclass
@@ -163,35 +162,44 @@ class Config:
 
 @dataclass
 class Priorities:
-    """Étudiants prioritaires : identifiant -> poids (le coût de leurs choix est multiplié par ce poids)."""
-    default_weight: float = DEFAULT_PRIORITY_WEIGHT
-    weights: dict[str, float] = field(default_factory=dict)      # vide par défaut
-    # Garantie (contrainte dure) : chaque prioritaire obtient, à chaque bloc, un choix de rang <= guarantee_rank.
-    # 0 = pas de garantie (simple pondération).
-    guarantee_rank: int = 0
+    """Étudiants prioritaires : une garantie, pas un poids.
+
+    Chaque étudiant de la liste obtient, à chaque bloc, un choix de rang <= `guarantee_rank` (contrainte
+    dure ; 1 = premier choix). Si c'est impossible, le calcul s'arrête et explique pourquoi. Liste vide par
+    défaut : tout le monde est traité de la même façon.
+    """
+    students: list[str] = field(default_factory=list)      # identifiants des étudiants prioritaires
+    guarantee_rank: int = 1
+
+    @property
+    def active(self) -> bool:
+        return bool(self.students)
 
     def validate(self, cfg: "Config") -> list[str]:
+        if not self.students:
+            return []
         errs = []
-        if self.guarantee_rank < 0:
-            errs.append("Le rang garanti ne peut pas être négatif.")
-        elif self.guarantee_rank:
-            if self.guarantee_rank > cfg.n_prefs:
-                errs.append(f"Le rang garanti ({self.guarantee_rank}) dépasse le nombre de préférences "
-                            f"({cfg.n_prefs}).")
-            if self.guarantee_rank < cfg.n_blocs:
-                errs.append(f"Le rang garanti ({self.guarantee_rank}) doit être au moins égal au nombre de "
-                            f"blocs ({cfg.n_blocs}) : un groupe différent est suivi à chaque bloc.")
+        if self.guarantee_rank < 1:
+            errs.append("Le rang garanti doit être au moins 1 (premier choix).")
+        if self.guarantee_rank > cfg.n_prefs:
+            errs.append(f"Le rang garanti ({self.guarantee_rank}) dépasse le nombre de préférences ({cfg.n_prefs}).")
+        if self.guarantee_rank < cfg.n_blocs:
+            errs.append(f"Le rang garanti ({self.guarantee_rank}) doit être au moins égal au nombre de "
+                        f"blocs ({cfg.n_blocs}) : un groupe différent est suivi à chaque bloc.")
         return errs
 
     def to_dict(self) -> dict:
-        return {"default_weight": self.default_weight, "weights": self.weights,
-                "guarantee_rank": self.guarantee_rank}
+        return {"students": list(self.students), "guarantee_rank": self.guarantee_rank}
 
     @classmethod
     def from_dict(cls, d: dict) -> "Priorities":
+        """Lit un dictionnaire (JSON) ; accepte aussi l'ancien format « weights » (identifiant -> poids)."""
         try:
-            return cls(float(d.get("default_weight", DEFAULT_PRIORITY_WEIGHT)),
-                       {str(k): float(v) for k, v in dict(d.get("weights", {})).items()},
-                       int(d.get("guarantee_rank", 0)))
+            if "students" in d:
+                students = [str(s) for s in list(d["students"])]
+            else:
+                students = [str(k) for k in dict(d.get("weights", {}))]
+            rank = int(d.get("guarantee_rank", 1))
+            return cls(students, rank if rank >= 1 else 1)
         except (AttributeError, TypeError, ValueError) as e:
-            raise ValueError("Priorités invalides : poids numériques et rang garanti entier attendus.") from e
+            raise ValueError("Priorités invalides : liste d'identifiants et rang garanti entier attendus.") from e

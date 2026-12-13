@@ -1,49 +1,53 @@
-# PROGRESS — Répartition de blocs (application Windows)
+# PROGRESS — Répartition de blocs (application Windows / macOS)
 
 > Fichier de suivi : mis à jour à chaque étape. Si la session s'arrête, reprendre à « Prochaine étape ».
 
 ## Objectif
 
-Application de bureau Windows (Python + PySide6) pour répartir des étudiants dans des groupes sur un ou
-plusieurs blocs, à partir de leurs préférences classées.
+Application de bureau (Python + PySide6) pour répartir des étudiants dans des groupes à partir de leurs
+préférences classées. Usage principal : une affectation par étudiant ; la répartition sur plusieurs blocs reste
+disponible dans les options avancées.
 
-Parcours : Configuration (General / Personalisation) → Générer formulaire (Google Forms, Apps Script)
-**ou** Données étudiantes (upload Excel validé) → Priorités → Répartition → téléchargements
-(Excel de répartition, PDF de statistiques, ZIP de reproductibilité).
+Parcours : Accueil (nouvelle répartition, dernière configuration, préréglages, archive ZIP, guide) → Configuration
+(groupes et places ; options avancées repliées) → Données étudiantes (fichier Excel/CSV validé) → Répartition
+(étudiants prioritaires facultatifs, lancement, Excel / PDF / ZIP de reproductibilité).
 
 ## Décisions
 
 | Sujet | Décision |
 |---|---|
-| Interface | PySide6 (Qt), application locale, une seule personne à la fois |
+| Interface | PySide6 (Qt), application locale, une seule personne à la fois ; le moins d'options possible à l'écran |
 | Optimisation | Modèle exact en nombres entiers, résolu par HiGHS (`highspy`) |
-| Formulaire | Google Forms : script Apps Script généré (grille « une réponse par colonne » = pas de doublon) |
-| Identité dans les résultats | Noms réels dans l'Excel final |
-| Doublons de choix dans le fichier | Rejetés par défaut, case « tolérer » (le doublon est ignoré) |
+| Plusieurs blocs | Masqué par défaut (option avancée) ; le code reste général et testé |
+| Identité des étudiants | Numéro d'étudiant (colonne « Numéro d'étudiant », « ID », « Matricule »…), sinon Nom + Prénom ; jamais l'e-mail |
+| Priorités | Garantie seulement (rang garanti ≤ K, contrainte dure) ; plus de poids. Le solveur garde un paramètre `weights` non exposé |
+| Doublons de choix dans le fichier | Rejetés par défaut ; bouton « Ignorer les choix en double » sur le bandeau d'erreur |
+| Reproductibilité | Départage déterministe (hachage identifiant/groupe/bloc) : même affectation à chaque relance |
+| Formulaire Google | Retiré (jamais testé dans Google) |
 | Fonction de coût par défaut | « Rang au carré » (aussi : « Rang », « Exponentielle ») |
-| Configuration | Groupes d'exemple préremplis, dernière configuration mémorisée |
+| Configuration | Vierge au démarrage ; bouton « Exemple » ; dernière configuration mémorisée ; préréglages nommés |
 | Contraintes individuelles Imposé/Interdit | Hors périmètre pour l'instant |
+| Intégration continue | Pull request : pyright + pytest sur Ubuntu seulement ; `main` et tags : vérifications + construction Windows/macOS |
 | Langue | Français |
 | Données | Aucune donnée réelle dans le dépôt (voir `.gitignore`) ; données de test synthétiques |
 
 ## Validation de référence
 
 Sur les vraies données du projet (251 étudiants, 12 groupes, 1 bloc, 8 préférences) le solveur trouve
-exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 400 étudiants × 4 blocs se résolvent en
-moins d'une seconde (quelques secondes si les capacités sont très serrées).
+exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). Avec le départage : 251 × 1 en 0,4 s ;
+400 étudiants × 4 blocs en 1 s (5 s si les places sont très serrées).
 
 ## État d'avancement
 
-- [x] Environnement Python + dépôt git
+- [x] Environnement Python (uv) + dépôt git
 - [x] Cœur : configuration, solveur, tests
 - [x] Cœur : validation du fichier d'entrée
 - [x] Cœur : pipeline + statistiques
-- [x] Exports : Excel, PDF, ZIP de reproductibilité
-- [x] Générateur de formulaire Google (Apps Script + guide)
-- [x] Interface : pages Configuration, Choix, Formulaire
-- [x] Interface : Données, Priorités, Répartition
-- [x] Empaquetage `.exe` (PyInstaller)
-- [x] Documentation (README)
+- [x] Exports : Excel, PDF, ZIP de reproductibilité (écriture et relecture)
+- [x] Interface : accueil, Configuration, Données, Répartition
+- [x] Empaquetage `.exe` / `.app` (PyInstaller, GitHub Actions)
+- [x] Documentation (README, guide affiché dans l'application, fonctionnalités, algorithme)
+- [x] Vérification des types (pyright)
 
 ## Journal
 
@@ -51,21 +55,21 @@ moins d'une seconde (quelques secondes si les capacités sont très serrées).
 - Config + solveur MILP + 23 tests (pytest) : OK.
 - Validation du fichier d'entrée (Excel/CSV, en-têtes Google Forms, doublons, capacité) + 24 tests : OK.
 - Pipeline (journal, environnement) + statistiques + 5 tests : 52 tests au total, tous verts.
-- Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide ; **script jamais exécuté dans Google, à vérifier au premier usage**) : 61 tests verts.
+- Export Excel (2 feuilles), archive ZIP de reproductibilité (`reproduce.py` testé : rejoue le solveur et compare l'objectif), générateur de formulaire Google (script Apps Script + guide) : 61 tests verts.
 - Rapport PDF (5-6 pages A4 : synthèse, distribution des rangs, groupes, préférences, blocs, tableau par groupe), vérifié visuellement : 65 tests verts.
 - Interface PySide6 complète (assistant en 5 étapes, calcul dans un thread, 3 téléchargements) + 9 tests de parcours hors écran : 74 tests verts.
 - `--selftest` + `RepartitionBlocs.spec` : paquet PyInstaller construit (`dist/RepartitionBlocs`, ~310 Mo), auto-test OK **dans l'exécutable** (solveur, Excel, PDF, ZIP) et fenêtre lancée et réactive. 75 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
 - **PySide6 6.12.1 ne se charge pas sur cette machine** (DLL manquante) : version épinglée à 6.8.3. Le mode « offscreen » de Qt n'a pas de polices : pour des captures lisibles, utiliser la plateforme Windows (fenêtre déplacée hors écran).
 - Distribution macOS préparée : `RepartitionBlocs.spec` (BUNDLE), `.github/workflows/build.yml` (Windows + macOS arm64) ; chemins de configuration multiplateformes. Dépôt privé `Corkman99/repartition-blocs` ; **CI verte (run 46823668998)** : tests + build + auto-test du paquet sur Windows et macOS (Apple Silicon). Le `.app` n'a toutefois **pas été lancé sur un vrai Mac** (seul l'auto-test sans interface a tourné sur le runner).
+- 2026-12-13 : **simplification de l'interface** (branche `feat/simplify-ui`). Écran d'accueil (nouvelle répartition, dernière configuration, préréglages, ouverture d'une archive ZIP, guide intégré) ; page Choix et formulaire Google retirés ; parcours en 3 étapes ; options avancées repliées (fonction de coût, limite de temps, plusieurs blocs) ; identification par numéro d'étudiant (plus d'e-mail) ; priorités = garantie seulement, section repliée de la page Répartition, liste triée par nom avec résolution nom/numéro ; bouton « Ignorer les choix en double » ; solveur v1.4 avec départage déterministe (`reproduce.py` compare aussi l'affectation) ; pyright en mode basic ; workflow : vérifications sur Ubuntu pour les pull requests, construction sur `main` et tags seulement. Identification par le nom avertie ; garantie impossible signalée dans le panneau des priorités avant le calcul. 147 tests verts, 0 erreur pyright. Version 0.3.0.
 
 ## Prochaine étape
 
-Version 0.1 complète (Windows testé ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
-1. **Tester le script Google Apps Script dans Google** (jamais exécuté) et ajuster si besoin.
+Version 0.3 (Windows testé hors écran ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
+1. Cliquer dans l'application empaquetée (dialogues de fichiers, préréglages, archive) : le parcours n'a été testé qu'hors écran.
 2. Contraintes individuelles Imposé / Interdit (existaient dans le classeur Excel).
-3. Alléger encore le paquet (~175 Mo après retrait des fichiers Qt inutilisés et de scipy) et/ou le signer ; éventuellement un installateur.
-4. Lire les remarques libres / préférences de dates A-B-C du formulaire.
-5. Tester sur les vraies données avec l'exécutable (le dépôt n'en contient aucune).
+3. Alléger encore le paquet (~175 Mo) et/ou le signer ; éventuellement un installateur.
+4. Tester sur les vraies données avec l'exécutable (le dépôt n'en contient aucune).
 
 ## Notes
 
@@ -73,4 +77,5 @@ Version 0.1 complète (Windows testé ; macOS préparé mais non testé). Pistes
 - Thème clair forcé (`setColorScheme(Light)`) : sinon le mode sombre de Windows rend les barres de défilement noires.
 - Fichiers de départ hors dépôt : classeur Excel `repartition-de-groupes.xlsx` et macro `Repartition.bas`
   (un dossier au-dessus) ; l'application reprend le même modèle.
-- 2026-12-10 : solveur v1.1 — groupe hors préférences toujours possible (dernier recours, nombre minimisé, rang N+1 ; pas d'option), rang garanti des prioritaires (contrainte dure, diagnostic si infaisable). Résolution par étapes (A hors liste, B coût). Minimax essayé puis retiré (trop lent à 400 étudiants × 4 blocs). Options exposées dans l'interface et l'archive de reproductibilité. Documentation réécrite en LaTeX avec pseudo-code (ALGORITHME.md). 86 tests.
+- 2026-12-10 : solveur v1.1 — groupe hors préférences toujours possible (dernier recours, nombre minimisé, rang N+1 ; pas d'option), rang garanti des prioritaires (contrainte dure, diagnostic si infaisable). Résolution par étapes (A hors liste, B coût). Minimax essayé puis retiré (trop lent à 400 étudiants × 4 blocs). Documentation réécrite en LaTeX avec pseudo-code (ALGORITHME.md).
+- Le départage ajoute une résolution MILP avec une ligne « coût ≤ C* » (qui casse l'unimodularité) : c'est elle qui coûte le plus (0,07 → 0,37 s à 251 × 1). Poids de départage dans [1, 4096] : des collisions sont possibles mais sans effet pratique.

@@ -60,7 +60,7 @@ def test_listed_only_model_is_used_when_everyone_fits():
     prefs = [["A", "B"], ["B", "A"], ["C", "D"]]
     res = solve(G, [2, 2, 2, 2], 1, prefs)
     assert res.ok and res.n_variables == 6 and res.off_list == []
-    assert res.stages == ["Tous les étudiants placés dans leurs choix"]
+    assert res.stages == ["Tous les étudiants placés dans leurs choix", "Départage : affectation reproductible"]
 
 
 def test_off_list_model_only_when_needed_and_lists_who():

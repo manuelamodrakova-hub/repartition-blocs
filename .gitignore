@@ -31,3 +31,6 @@ config_local/
 Thumbs.db
 ~$*
 .pytest_tmp/
+
+# Notes locales pour Claude Code
+CLAUDE.md
