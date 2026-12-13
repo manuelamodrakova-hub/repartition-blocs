@@ -65,12 +65,14 @@ d'un mauvais type est refusé avec le nom du champ fautif. Bouton *Enregistrer c
 
 ### 2.3 Lecture et validation des données (`repartition/validation.py`, `ui/page_data.py`)
 
-**Formats** : `.xlsx` (première feuille contenant des colonnes de choix, sinon la première), `.csv`/`.txt`
-(séparateur détecté, UTF-8 avec ou sans BOM). Pas de `.xls`.
+**Formats** : `.xlsx` (**première feuille** seulement), `.csv`/`.txt` (séparateur détecté, UTF-8 avec ou sans BOM).
+Pas de `.xls`. **La première ligne est la ligne d'en-tête**, les données commencent à la deuxième ; aucune détection
+de la ligne d'en-tête n'est tentée (un titre ou une ligne vide au-dessus des en-têtes est refusé avec un message
+explicite). Les réponses sont comparées aux noms de groupes configurés : des numéros de groupes conviennent si les
+groupes sont nommés ainsi.
 
-**Détection automatique**
+**Détection automatique des colonnes**
 
-- *Ligne d'en-tête* : parmi les 10 premières lignes, celle qui contient le plus de colonnes de choix.
 - *Colonnes de choix* : « Choix 1 », « 1er choix », « 2ème choix », « Choice 3 », « Préférence 4 », « Rang 5 »,
   « Choix 1 [Groupe] », « choix_1 », ou simple numéro.
 - *Identité* : **numéro d'étudiant** (`Numéro d'étudiant`, `N° étudiant`, `ID étudiant`, `Student ID`, `ID`, `Code`,

@@ -96,32 +96,21 @@ class ValidationResult:
 
 # ------------------------------------------------------------------------------------------
 def read_table(path: str | Path) -> tuple[pd.DataFrame, str]:
-    """Lit la 1re feuille (ou le CSV). Détecte la ligne d'en-tête parmi les 10 premières lignes."""
+    """Lit la première feuille (ou le CSV). La première ligne est la ligne d'en-tête, les données commencent
+    à la deuxième ; les lignes entièrement vides sont ignorées par `validate`."""
     p = Path(path)
     if p.suffix.lower() in (".csv", ".txt"):
         raw = pd.read_csv(p, header=None, dtype=object, sep=None, engine="python", encoding="utf-8-sig")
         sheet = ""
     else:
         xls = pd.ExcelFile(p)
-        # première feuille contenant des colonnes de choix, sinon la première feuille
         sheet = xls.sheet_names[0]
-        for sn in xls.sheet_names:
-            probe = xls.parse(sn, header=None, dtype=object, nrows=12)
-            assert isinstance(probe, pd.DataFrame)              # une seule feuille demandée
-            if any(choice_number(v) for v in probe.fillna("").astype(str).values.ravel()):
-                sheet = sn
-                break
         raw = xls.parse(sheet, header=None, dtype=object)
-        assert isinstance(raw, pd.DataFrame)
+        assert isinstance(raw, pd.DataFrame)                # une seule feuille demandée
     if raw.empty:
         raise ValueError("Le fichier est vide.")
-    best, best_n = 0, -1
-    for r in range(min(10, len(raw))):
-        n = sum(1 for v in raw.iloc[r].tolist() if choice_number(v))
-        if n > best_n:
-            best, best_n = r, n
-    header = [clean(v) or f"Colonne {i + 1}" for i, v in enumerate(raw.iloc[best].tolist())]
-    df = raw.iloc[best + 1:].copy()
+    header = [clean(v) or f"Colonne {i + 1}" for i, v in enumerate(raw.iloc[0].tolist())]
+    df = raw.iloc[1:].copy()
     df.columns = header
     df["__row__"] = df.index + 1            # numéro de ligne dans le fichier d'origine (1-based)
     df = df.reset_index(drop=True)
@@ -129,6 +118,7 @@ def read_table(path: str | Path) -> tuple[pd.DataFrame, str]:
 
 
 def choice_number(header) -> int | None:
+    """Numéro k si l'en-tête désigne la colonne « Choix k » (« Choix 3 », « 3e choix », « Préférence 3 », « 3 »...)."""
     h = clean(header)
     if not h:
         return None
@@ -181,7 +171,11 @@ def find_choice_columns(columns: list[str], n_prefs: int) -> tuple[dict[int, str
     issues = []
     missing = [k for k in range(1, n_prefs + 1) if k not in found]
     extra = sorted(k for k in found if k > n_prefs)
-    if missing:
+    if missing and not found:
+        issues.append(Issue("Erreur", 1, "", (
+            f"Aucune colonne « Choix 1 » … « Choix {n_prefs} » sur la première ligne du fichier. La première ligne "
+            f"doit contenir les en-têtes des colonnes et les réponses commencer à la deuxième ligne.")))
+    elif missing:
         issues.append(Issue("Erreur", 1, "", (
             f"Nombre de préférences incorrect : {n_prefs} colonnes « Choix 1 » … « Choix {n_prefs} » sont "
             f"attendues, {len([k for k in found if k <= n_prefs])} trouvée(s). Manquante(s) : "

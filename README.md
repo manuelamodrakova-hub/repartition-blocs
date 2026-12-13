@@ -20,8 +20,8 @@ enregistrés, *Ouvrir une archive ZIP…* (reprend une répartition déjà effec
    (repliées) regroupent la fonction de coût (`Rang`, `Rang au carré`, `Exponentielle`), la limite de temps du
    solveur et le mode **plusieurs blocs** (un groupe différent par bloc). La configuration peut être enregistrée
    comme préréglage ; la dernière est mémorisée.
-2. **Données étudiantes** — déposez le fichier `.xlsx`/`.csv` (une ligne par étudiant : *Numéro d'étudiant*, *Nom*,
-   *Prénom*, *Choix 1 … N* ; modèle fourni). Il est validé : colonnes de préférences, groupes reconnus (avec
+2. **Données étudiantes** — déposez le fichier `.xlsx`/`.csv` (en-têtes sur la première ligne, puis une ligne par
+   étudiant : *Numéro d'étudiant*, *Nom*, *Prénom*, *Choix 1 … N* ; modèle fourni). Il est validé : colonnes de préférences, groupes reconnus (avec
    suggestion en cas de faute de frappe), choix en double (un bouton permet de les ignorer), étudiants présents
    plusieurs fois (la dernière réponse est gardée si une colonne d'horodatage existe), places suffisantes. Chaque
    problème est listé avec sa ligne et sa colonne.
