@@ -14,6 +14,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Le jeton du workflow doit pouvoir créer la Release et y attacher les paquets (par défaut il est en lecture seule).
+permissions:
+  contents: write
+
 jobs:
   check:
     if: github.event_name == 'pull_request'
