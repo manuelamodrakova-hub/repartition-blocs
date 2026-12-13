@@ -1,4 +1,4 @@
-# Documentation fonctionnelle — Répartition de blocs (v0.2.0)
+# Documentation fonctionnelle — Répartition de blocs (v0.3.0)
 
 Référence complète des fonctionnalités, des formats de fichiers et de l'architecture. Autres documents :
 
@@ -75,6 +75,7 @@ d'un mauvais type est refusé avec le nom du champ fautif. Bouton *Enregistrer c
 - *Identité* : **numéro d'étudiant** (`Numéro d'étudiant`, `N° étudiant`, `ID étudiant`, `Student ID`, `ID`, `Code`,
   `Matricule`, `Identifiant`, `Immatriculation`, `SCIPER`…), sinon **`Nom` + `Prénom`** (ou `last name` + `first name`).
   L'adresse e-mail est reconnue pour être recopiée dans les exports mais **n'identifie jamais** un étudiant.
+  L'identification par le nom est signalée par un avertissement (deux homonymes seraient confondus).
   Horodatage : `Horodateur`, `Timestamp`, `Heure de fin`…
 - *Noms de groupes* : comparés **sans tenir compte de la casse, des accents et des espaces multiples** ; suggestion
   « Vouliez-vous dire … ? » (proximité ≥ 0,6) en cas de faute.
@@ -107,7 +108,9 @@ d'exemple, et une feuille « Groupes autorisés » (nom + places).
 - Une priorité est une **garantie** (contrainte stricte), pas un poids : chaque étudiant de la liste obtient, à chaque
   bloc, un choix de rang ≤ **rang garanti** (1 par défaut = premier choix ; au moins le nombre de blocs ; au plus le
   nombre de préférences). Si c'est impossible, le calcul s'arrête sur *Infaisable* et nomme les groupes surdemandés
-  (voir [ALGORITHME.md §5](ALGORITHME.md)).
+  (voir [ALGORITHME.md §5](ALGORITHME.md)). Le panneau le signale **avant** le lancement : à chaque modification de la
+  liste ou du rang, `pipeline.check_guarantee` résout le problème restreint aux prioritaires (condition nécessaire,
+  quelques millisecondes) et affiche le motif si la garantie n'est pas tenable.
 - Ajout par recherche (liste triée par nom, complétion par sous-chaîne, insensible à la casse et aux accents) ou
   *Coller une liste…* (numéro ou « Nom Prénom », un par ligne). Un texte ambigu ou inconnu est refusé avec un message.
   *Retirer la sélection*, *Vider la liste*.
@@ -234,9 +237,10 @@ inverse jusqu'au fichier source.
 **Dépendances** : PySide6 6.8.3 (épinglé), numpy, highspy (solveur HiGHS), pandas, openpyxl, matplotlib. Versions exactes
 dans `uv.lock` (Python 3.12 et dépendances installés par `uv sync`). Paquets Windows et macOS : PyInstaller
 (`RepartitionBlocs.spec`), construits et testés par le workflow GitHub Actions `.github/workflows/build.yml` à chaque
-push sur `main` ; un tag `vX.Y.Z` crée une Release.
+push sur `main` ; un tag `vX.Y.Z` crée une Release. Sur une pull request, le workflow se limite aux vérifications
+(pyright, tests) sur Ubuntu.
 
-**Qualité** : 146 tests pytest sur données synthétiques (configuration, solveur dont hors liste, garantie et départage,
+**Qualité** : 148 tests pytest sur données synthétiques (configuration, solveur dont hors liste, garantie et départage,
 validation, pipeline/statistiques, exports, archive, parcours de l'interface hors écran, annulation) : `uv run pytest`.
 Vérification statique des types par pyright (mode basic, `app.py`, `repartition/`, `ui/`) : `uv run pyright`. Les deux
 sont exécutés par le workflow.

@@ -6,7 +6,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDialog
                                QHeaderView, QLabel, QPlainTextEdit, QPushButton, QSpinBox, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from repartition.config import MAX_PREFS, Priorities
+from repartition.config import Config, MAX_PREFS, Priorities
+from repartition.pipeline import check_guarantee
 from repartition.validation import Student, norm
 from .widgets import Banner
 
@@ -31,7 +32,7 @@ class PrioritiesPanel(QWidget):
         self.guarantee.setRange(1, MAX_PREFS)
         self.guarantee.setMaximumWidth(90)
         self.guarantee.setToolTip("1 = premier choix garanti ; 2 = l'un de ses deux premiers choix ; etc.")
-        self.guarantee.valueChanged.connect(lambda *_: self.changed.emit())
+        self.guarantee.valueChanged.connect(lambda *_: self._update_count())
         rowg.addWidget(self.guarantee)
         rowg.addStretch()
         lay.addLayout(rowg)
@@ -79,17 +80,23 @@ class PrioritiesPanel(QWidget):
         lay.addLayout(row3)
         self.msg = Banner("", "info")
         lay.addWidget(self.msg)
+        self.feasibility = Banner("", "warn")      # garantie impossible à tenir (vérifiée à chaque modification)
+        lay.addWidget(self.feasibility)
+        self._cfg: Config | None = None
         self._students: list[Student] = []
         self._by_id: dict[str, Student] = {}
         self._by_key: dict[str, str] = {}          # texte normalisé (label, nom, identifiant) -> identifiant
         self._update_count()
 
     # ---------------------------------------------------------------------------- données
-    def set_students(self, students: list[Student], n_prefs: int, n_blocs: int = 1) -> None:
+    def set_students(self, students: list[Student], n_prefs: int, n_blocs: int = 1,
+                     cfg: Config | None = None) -> None:
         """Liste des étudiants du fichier, triée par nom ; la sélection déjà faite est conservée si possible.
 
         Le rang garanti est borné entre le nombre de blocs (un groupe différent par bloc) et le nombre de préférences.
+        Avec `cfg`, la faisabilité de la garantie est vérifiée à chaque modification de la liste.
         """
+        self._cfg = cfg
         keep = self.ids()
         self._students = sorted(students, key=lambda s: (norm(s.name or s.id), norm(s.id)))
         self._by_id = {s.id: s for s in self._students}
@@ -135,7 +142,15 @@ class PrioritiesPanel(QWidget):
     def _update_count(self) -> None:
         n = self.table.rowCount()
         self.count.setText(f"{n} étudiant(s) prioritaire(s)" if n else "Aucune priorité (par défaut)")
+        self._check_feasibility()
         self.changed.emit()
+
+    def _check_feasibility(self) -> None:
+        """Signale tout de suite une garantie impossible à tenir, sans attendre le lancement du calcul."""
+        text = ""
+        if self._cfg is not None and self.table.rowCount():
+            text = check_guarantee(self._cfg, self._students, self.priorities())
+        self.feasibility.set(f"⚠ <b>Garantie impossible à tenir</b> : {text}" if text else "", "warn")
 
     # ---------------------------------------------------------------------------- actions
     def resolve(self, text: str) -> str | None:

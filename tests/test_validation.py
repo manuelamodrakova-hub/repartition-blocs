@@ -29,7 +29,8 @@ def test_valid_file_identified_by_name_when_no_student_number(tmp_path):
     p = make_xlsx(tmp_path, H, [["Dupont", "Marie", "Chirurgie", "ORL", "Pédiatrie"],
                                 ["Martin", "Luc", "ORL", "Chirurgie", "Médecine interne"]])
     r = validate(p, CFG)
-    assert r.ok and len(r.students) == 2 and not r.issues
+    assert r.ok and len(r.students) == 2 and not r.errors
+    assert len(r.warnings) == 1 and "homonymes" in r.warnings[0].message      # identification par le nom : avertie
     s = r.students[0]
     assert s.id == "Dupont Marie" and s.name == "Dupont Marie" and s.label == "Dupont Marie"
     assert s.prefs == ["Chirurgie", "ORL", "Pédiatrie"]
@@ -40,7 +41,7 @@ def test_student_number_is_the_identity_and_name_the_label(tmp_path):
     p = make_xlsx(tmp_path, HID, [["12345678", "Dupont", "Marie", "Chirurgie", "ORL", "Pédiatrie"],
                                   ["87654321", "Dupont", "Marie", "ORL", "Chirurgie", "Pédiatrie"]])   # homonymes
     r = validate(p, CFG)
-    assert r.ok and [s.id for s in r.students] == ["12345678", "87654321"]
+    assert r.ok and not r.issues and [s.id for s in r.students] == ["12345678", "87654321"]
     assert r.students[0].label == "Dupont Marie (12345678)"
     assert len(r.id_strategies) == 2 and r.id_strategy.startswith("Colonne « Numéro")
 

@@ -72,15 +72,15 @@ Les dépendances sont déclarées dans `pyproject.toml` ; après toute modificat
 ## Construire et publier l'application
 
 Les paquets sont construits **par GitHub Actions** (`.github/workflows/build.yml`), jamais sur un poste de travail :
-l'environnement est neuf et identique à chaque fois. À chaque push sur `main` (pas sur les pull requests, pour
-économiser les minutes d'Actions : lancer `uv run pytest` et `uv run pyright` en local avant de fusionner), le
-workflow vérifie les types, lance les tests, construit les paquets Windows et macOS (Apple Silicon), exécute
-l'auto-test de chaque paquet et les dépose comme artefacts (onglet *Actions* du dépôt).
+l'environnement est neuf et identique à chaque fois. Sur une pull request, le workflow ne fait que les vérifications
+(pyright et tests) sur Ubuntu, le runner le moins cher ; à chaque push sur `main`, il vérifie, construit les paquets
+Windows et macOS (Apple Silicon), exécute l'auto-test de chaque paquet et les dépose comme artefacts (onglet
+*Actions* du dépôt).
 
 Pour publier une version :
 
 1. mettre à jour `__version__` dans `repartition/__init__.py` et `version` dans `pyproject.toml` ;
-2. créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0` ;
+2. créer et pousser un tag : `git tag v0.3.0 && git push origin v0.3.0` ;
 3. le workflow crée la *Release* GitHub correspondante avec `RepartitionBlocs-windows.zip` et
    `RepartitionBlocs-macos-arm64.zip`.
 

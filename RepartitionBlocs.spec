@@ -51,5 +51,5 @@ coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Repartiti
 if sys.platform == "darwin":                       # paquet .app pour macOS
     app = BUNDLE(coll, name="RepartitionBlocs.app", icon=None,
                  bundle_identifier="ch.repartition.blocs",
-                 info_plist={"CFBundleName": "Répartition de blocs", "CFBundleShortVersionString": "0.2.0",
+                 info_plist={"CFBundleName": "Répartition de blocs", "CFBundleShortVersionString": "0.3.0",
                              "NSHighResolutionCapable": True})

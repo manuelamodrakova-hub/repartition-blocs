@@ -3,16 +3,41 @@ name: Build and test
 # Seule façon officielle de construire l'application : teste puis construit les paquets Windows et macOS
 # dans un environnement neuf, identique à chaque fois (Python et dépendances figés par uv.lock).
 # Les paquets sont téléchargeables dans l'onglet « Actions » (artefacts) ; un tag vX.Y.Z crée une Release.
-# Pour économiser les minutes d'Actions (dépôt privé), le workflow ne tourne que sur main et les tags :
-# les pull requests ne le déclenchent pas (lancer `uv run pytest` et `uv run pyright` en local avant de fusionner).
+#
+# Pour économiser les minutes d'Actions (dépôt privé) :
+#   - pull request : seulement les vérifications (pyright + tests) sur Ubuntu, le moins cher des runners ;
+#   - push sur main et tags : vérifications, construction et auto-test des paquets Windows et macOS.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Qt runtime libraries (offscreen)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
+      - name: Install Python and dependencies (versions from .python-version and uv.lock)
+        run: uv sync --locked
+      - name: Type check (pyright)
+        run: uv run --locked pyright
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run --locked pytest -q
+
   build:
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:

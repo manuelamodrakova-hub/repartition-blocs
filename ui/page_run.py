@@ -116,7 +116,7 @@ class RunPage(Page):
     def on_enter(self):
         st = self.state
         students = st.validation.students if st.validation and st.validation.ok else []
-        self.prio_panel.set_students(students, st.cfg.n_prefs, st.cfg.n_blocs)
+        self.prio_panel.set_students(students, st.cfg.n_prefs, st.cfg.n_blocs, st.cfg)
         self.prio_panel.set_priorities(st.priorities)
         self.prio_box.set_expanded(bool(st.priorities.students))
         self._refresh_summary()

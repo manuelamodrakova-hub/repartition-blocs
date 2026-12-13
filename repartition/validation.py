@@ -300,6 +300,10 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
             f"« Matricule »...), sinon les colonnes « Nom » et « Prénom ».")))
         return res
     res.id_strategy = id_strategy if id_strategy in strategies else res.id_strategies[0]
+    if "id" not in ident:
+        res.issues.append(Issue("Avertissement", 1, res.id_strategy, (
+            f"Aucune colonne de numéro d'étudiant : les étudiants sont identifiés par Nom + Prénom. Deux homonymes "
+            f"seraient confondus ; ajoutez une colonne « {ID_HEADER} » si possible.")))
     if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
         return res
     id_cols = strategies[res.id_strategy]

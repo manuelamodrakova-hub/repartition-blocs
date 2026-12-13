@@ -285,7 +285,14 @@ def test_guarantee_infeasible_is_reported(qapp, win, tmp_path):
     win.pages["data"].load_file(str(f))
     win.go("run")
     rp = win.pages["run"]
-    rp.prio_panel.add_texts([str(i) for i in range(10)])            # 10 garantis pour 9 places
+    panel = rp.prio_panel
+    panel.add_texts([str(i) for i in range(9)])                     # 9 garantis pour 9 places : tenable
+    assert not panel.feasibility.isVisible()
+    panel.add_texts(["9"])                                          # 10 garantis pour 9 places
+    assert panel.feasibility.isVisible() and "Dermatologie" in panel.feasibility.text()   # signalé avant le calcul
+    panel.guarantee.setValue(2)                                     # un 2e choix suffit : à nouveau tenable
+    assert not panel.feasibility.isVisible()
+    panel.guarantee.setValue(1)
     rp.start()
     assert wait_for(qapp, lambda: not rp.is_running())
     assert not win.state.run.result.ok and "Infaisable" in rp.result_banner.text()

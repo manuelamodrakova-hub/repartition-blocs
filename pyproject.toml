@@ -1,6 +1,6 @@
 [project]
 name = "repartition-blocs"
-version = "0.2.0"
+version = "0.3.0"
 description = "Répartition d'étudiants en groupes sur plusieurs blocs (optimisation exacte)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

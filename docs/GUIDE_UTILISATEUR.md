@@ -125,8 +125,9 @@ impérieuse, situation particulière…) :
 
 - **Rang garanti** : 1 (défaut) = chaque étudiant de la liste obtient **son premier choix** ; 2 = l'un de ses deux
   premiers choix ; etc. C'est une **règle stricte** : si elle est impossible à tenir (trop de prioritaires pour le même
-  groupe), le calcul s'arrête et indique quels groupes sont surdemandés. Avec plusieurs blocs, le rang garanti est au
-  moins égal au nombre de blocs.
+  groupe), un bandeau orange l'indique **dès que vous modifiez la liste**, avec les groupes surdemandés ; le calcul
+  s'arrêterait de toute façon sur *Infaisable*. Avec plusieurs blocs, le rang garanti est au moins égal au nombre de
+  blocs.
 - **Ajouter** : tapez un nom ou un numéro d'étudiant (la liste, triée par nom, propose les correspondances), puis
   *Ajouter* ou Entrée. Un texte qui ne correspond à aucun étudiant du fichier — ou à plusieurs — est refusé.
 - **Coller une liste…** : un étudiant par ligne (numéro, ou « Nom Prénom »).

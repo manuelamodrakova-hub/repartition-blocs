@@ -89,6 +89,26 @@ def environment_info() -> dict:
             "solver_version": solver.SOLVER_VERSION}
 
 
+def check_guarantee(cfg: Config, students: list[Student], priorities: Priorities) -> str:
+    """Vérifie à l'avance que la garantie des prioritaires est tenable ; retourne le motif si elle ne l'est pas.
+
+    Condition nécessaire, rapide : les prioritaires seuls, limités à leurs choix de rang <= K, doivent pouvoir être
+    placés. Le calcul complet peut encore échouer pour d'autres raisons (places totales), mais pas à cause de la
+    garantie si ce contrôle passe.
+    """
+    errs = priorities.validate(cfg)
+    if errs:
+        return " ".join(errs)
+    prio_ids = set(priorities.students)
+    subset = [s for s in students if s.id in prio_ids]
+    if not subset:
+        return ""
+    res = solver.solve(cfg.group_names, cfg.capacities, cfg.n_blocs, [s.prefs for s in subset], None,
+                       cfg.cost_function, min(cfg.time_limit, 10), guaranteed=list(range(len(subset))),
+                       guarantee_rank=priorities.guarantee_rank, tie_break=False)
+    return res.message if res.status == "Infaisable" else ""
+
+
 def run(cfg: Config, students: list[Student], priorities: Priorities, source_file: str = "",
         log: Callable[[str], None] = lambda s: None, cancel: solver.Cancel | None = None) -> RunData:
     lines: list[str] = []

@@ -65,6 +65,19 @@ def test_priority_students_get_their_guaranteed_rank_when_contested():
     assert all(run.result.rank[i][0] == 1 for i in range(3))
 
 
+def test_check_guarantee_before_running():
+    groups = [Group("A", 2), Group("B", 100), Group("C", 100)]
+    cfg = Config(n_blocs=1, n_prefs=3, groups=groups)
+    studs = [Student(f"S{i}", {}, ["A", "B", "C"]) for i in range(10)]
+    assert pipeline.check_guarantee(cfg, studs, Priorities()) == ""
+    assert pipeline.check_guarantee(cfg, studs, Priorities(["S0", "S1"], 1)) == ""
+    msg = pipeline.check_guarantee(cfg, studs, Priorities(["S0", "S1", "S2"], 1))
+    assert "garantir" in msg and "A (3 étudiants prioritaires pour 2 places)" in msg
+    assert pipeline.check_guarantee(cfg, studs, Priorities(["S0", "S1", "S2"], 2)) == ""
+    assert "préférences" in pipeline.check_guarantee(cfg, studs, Priorities(["S0"], 7))     # rang > N
+    assert pipeline.check_guarantee(cfg, studs, Priorities(["inconnu"], 1)) == ""           # identifiant absent
+
+
 def test_failed_run_is_reported_not_raised():
     groups = [Group("A", 1), Group("B", 1)]
     cfg = Config(n_blocs=1, n_prefs=2, groups=groups)

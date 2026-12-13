@@ -27,7 +27,7 @@ Parcours : Accueil (nouvelle répartition, dernière configuration, préréglage
 | Fonction de coût par défaut | « Rang au carré » (aussi : « Rang », « Exponentielle ») |
 | Configuration | Vierge au démarrage ; bouton « Exemple » ; dernière configuration mémorisée ; préréglages nommés |
 | Contraintes individuelles Imposé/Interdit | Hors périmètre pour l'instant |
-| Intégration continue | Workflow sur `main` et tags seulement (pas sur les pull requests) ; pyright + pytest + build |
+| Intégration continue | Pull request : pyright + pytest sur Ubuntu seulement ; `main` et tags : vérifications + construction Windows/macOS |
 | Langue | Français |
 | Données | Aucune donnée réelle dans le dépôt (voir `.gitignore`) ; données de test synthétiques |
 
@@ -61,11 +61,11 @@ exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 
 - `--selftest` + `RepartitionBlocs.spec` : paquet PyInstaller construit (`dist/RepartitionBlocs`, ~310 Mo), auto-test OK **dans l'exécutable** (solveur, Excel, PDF, ZIP) et fenêtre lancée et réactive. 75 tests verts. Captures d'écran vérifiées avec la vraie plateforme Windows.
 - **PySide6 6.12.1 ne se charge pas sur cette machine** (DLL manquante) : version épinglée à 6.8.3. Le mode « offscreen » de Qt n'a pas de polices : pour des captures lisibles, utiliser la plateforme Windows (fenêtre déplacée hors écran).
 - Distribution macOS préparée : `RepartitionBlocs.spec` (BUNDLE), `.github/workflows/build.yml` (Windows + macOS arm64) ; chemins de configuration multiplateformes. Dépôt privé `Corkman99/repartition-blocs` ; **CI verte (run 46823668998)** : tests + build + auto-test du paquet sur Windows et macOS (Apple Silicon). Le `.app` n'a toutefois **pas été lancé sur un vrai Mac** (seul l'auto-test sans interface a tourné sur le runner).
-- 2026-12-13 : **simplification de l'interface** (branche `feat/simplify-ui`). Écran d'accueil (nouvelle répartition, dernière configuration, préréglages, ouverture d'une archive ZIP, guide intégré) ; page Choix et formulaire Google retirés ; parcours en 3 étapes ; options avancées repliées (fonction de coût, limite de temps, plusieurs blocs) ; identification par numéro d'étudiant (plus d'e-mail) ; priorités = garantie seulement, section repliée de la page Répartition, liste triée par nom avec résolution nom/numéro ; bouton « Ignorer les choix en double » ; solveur v1.4 avec départage déterministe (`reproduce.py` compare aussi l'affectation) ; pyright en mode basic ; workflow limité à `main` et aux tags. 146 tests verts, 0 erreur pyright.
+- 2026-12-13 : **simplification de l'interface** (branche `feat/simplify-ui`). Écran d'accueil (nouvelle répartition, dernière configuration, préréglages, ouverture d'une archive ZIP, guide intégré) ; page Choix et formulaire Google retirés ; parcours en 3 étapes ; options avancées repliées (fonction de coût, limite de temps, plusieurs blocs) ; identification par numéro d'étudiant (plus d'e-mail) ; priorités = garantie seulement, section repliée de la page Répartition, liste triée par nom avec résolution nom/numéro ; bouton « Ignorer les choix en double » ; solveur v1.4 avec départage déterministe (`reproduce.py` compare aussi l'affectation) ; pyright en mode basic ; workflow : vérifications sur Ubuntu pour les pull requests, construction sur `main` et tags seulement. Identification par le nom avertie ; garantie impossible signalée dans le panneau des priorités avant le calcul. 148 tests verts, 0 erreur pyright. Version 0.3.0.
 
 ## Prochaine étape
 
-Version 0.2 (Windows testé hors écran ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
+Version 0.3 (Windows testé hors écran ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
 1. Cliquer dans l'application empaquetée (dialogues de fichiers, préréglages, archive) : le parcours n'a été testé qu'hors écran.
 2. Contraintes individuelles Imposé / Interdit (existaient dans le classeur Excel).
 3. Alléger encore le paquet (~175 Mo) et/ou le signer ; éventuellement un installateur.
