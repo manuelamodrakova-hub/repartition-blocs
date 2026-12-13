@@ -240,7 +240,7 @@ dans `uv.lock` (Python 3.12 et dépendances installés par `uv sync`). Paquets W
 push sur `main` ; un tag `vX.Y.Z` crée une Release. Sur une pull request, le workflow se limite aux vérifications
 (pyright, tests) sur Ubuntu.
 
-**Qualité** : 148 tests pytest sur données synthétiques (configuration, solveur dont hors liste, garantie et départage,
+**Qualité** : 147 tests pytest sur données synthétiques (configuration, solveur dont hors liste, garantie et départage,
 validation, pipeline/statistiques, exports, archive, parcours de l'interface hors écran, annulation) : `uv run pytest`.
 Vérification statique des types par pyright (mode basic, `app.py`, `repartition/`, `ui/`) : `uv run pyright`. Les deux
 sont exécutés par le workflow.
