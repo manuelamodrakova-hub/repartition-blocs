@@ -1,6 +1,6 @@
 [project]
 name = "repartition-blocs"
-version = "0.1.0"
+version = "0.2.0"
 description = "Répartition d'étudiants en groupes sur plusieurs blocs (optimisation exacte)."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -17,7 +17,15 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "pyinstaller==6.22.3",
+    "pyright==1.1.407",
 ]
 
 [tool.uv]
 package = false          # une application, pas une bibliothèque : rien à installer en dehors des dépendances
+
+[tool.pyright]
+# Vérification statique des annotations (uv run pyright). Mode « basic » : les erreurs sûres seulement.
+include = ["app.py", "repartition", "ui"]
+pythonVersion = "3.12"
+typeCheckingMode = "basic"
+reportMissingModuleSource = false

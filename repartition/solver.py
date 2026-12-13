@@ -21,6 +21,10 @@ Résolution
     2. Sinon seulement, modèle élargi aux options hors liste, en deux étapes :
        A. minimiser le nombre d'affectations hors liste ;
        B. ce nombre étant figé, minimiser le coût pondéré.
+    3. Départage (reproductibilité) : à coût optimal figé, minimiser un critère secondaire fixe
+       sum_{p,t} r[p, t] * x[p, t], où r est tiré par hachage de (identifiant de l'étudiant, groupe, bloc).
+       Parmi toutes les répartitions de coût optimal, la même est ainsi retenue à chaque relance,
+       quel que soit l'ordre des lignes du fichier.
 
 Le cas 1 est le modèle du classeur Excel (feuilles Modèle / Contraintes), résolu par HiGHS
 (appelé directement par son interface Python, highspy). Pour un seul bloc c'est un problème d'affectation : l'optimum est exact et
@@ -28,6 +32,7 @@ trouvé en quelques secondes pour des centaines d'étudiants.
 """
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from dataclasses import dataclass, field
@@ -36,9 +41,11 @@ from typing import Callable, NamedTuple, Sequence
 import highspy
 import numpy as np
 
-SOLVER_VERSION = "1.3"
+SOLVER_VERSION = "1.4"
 COST_FUNCTIONS = ("Rang", "Rang au carré", "Exponentielle")
 CANCELLED = "Annulé"                # statut d'un calcul interrompu par l'utilisateur
+TIE_BREAK_MAX = 4096                # poids de départage dans [1, TIE_BREAK_MAX]
+COST_TOLERANCE = 1e-6               # marge sur le coût optimal figé lors du départage
 
 
 def rank_cost(rank: int, fn: str) -> float:
@@ -78,6 +85,9 @@ class SolveResult:
     off_list: list[tuple[int, int]] = field(default_factory=list)    # (étudiant, bloc) hors liste
     worst_rank: int = 0              # pire rang obtenu (N+1 si hors liste)
     stages: list[str] = field(default_factory=list)
+    # Départage : "Optimal" (affectation reproductible), "Non prouvé" (limite de temps pendant le départage),
+    # "Ignoré" (pas de temps pour le départage) ou "" (départage désactivé)
+    tie_break: str = ""
 
 
 def _clean_prefs(prefs: Sequence[Sequence[str]], index: dict[str, int]) -> list[list[tuple[int, int]]]:
@@ -115,6 +125,19 @@ def _count_per_student(options: Sequence[Option], n_students: int) -> list[int]:
     for o in options:
         count[o.student] += 1
     return count
+
+
+def tie_break_weight(student_key: str, group_name: str, bloc: int) -> int:
+    """Poids de départage, entier dans [1, TIE_BREAK_MAX], fixé par hachage : indépendant de l'ordre du fichier."""
+    h = hashlib.sha256(f"{student_key}\x1f{group_name}\x1f{bloc}".encode("utf-8")).digest()
+    return int.from_bytes(h[:4], "big") % TIE_BREAK_MAX + 1
+
+
+class Row(NamedTuple):
+    """Contrainte supplémentaire  lo <= coef . x <= hi  (coef : vecteur dense sur les variables)."""
+    coef: np.ndarray
+    lo: float
+    hi: float
 
 
 class Cancel:
@@ -196,37 +219,44 @@ class _Model:
         return np.repeat(np.array([weights[o.student] * rank_cost(o.rank, cost_function)
                                    for o in self.options]), self.T)
 
-    def _lp(self, c: np.ndarray, max_off_list: float | None) -> "highspy.HighsLp":
-        rows, lo, hi = self._rows, self.lo, self.hi
-        counts = np.full(self.nvar, rows.shape[1], dtype=np.int64)
-        index = rows.reshape(-1)
-        if max_off_list is not None:                       # ligne supplémentaire : somme des x hors liste <= borne
-            off = self.is_off > 0
-            extra = np.where(off, self.n_rows, -1)[:, None]
-            index = np.concatenate([rows, extra], axis=1).reshape(-1)
-            index = index[index >= 0]
-            counts = counts + off
-            lo, hi = np.append(lo, 0.0), np.append(hi, max_off_list)
+    def tie_break(self, student_keys: Sequence[str], group_names: Sequence[str]) -> np.ndarray:
+        """Vecteur de départage r[p, t] (voir `tie_break_weight`)."""
+        return np.array([float(tie_break_weight(student_keys[o.student], group_names[o.group], t))
+                         for o in self.options for t in range(self.T)])
+
+    def _lp(self, c: np.ndarray, extra: Sequence[Row]) -> "highspy.HighsLp":
+        # matrice par colonnes : lignes de base (coefficient 1) puis lignes supplémentaires (coefficients denses)
+        rows = [self._rows]
+        vals = [np.ones(self._rows.shape, dtype=float)]
+        lo, hi = [self.lo], [self.hi]
+        for k, r in enumerate(extra):
+            rows.append(np.where(r.coef != 0, self.n_rows + k, -1)[:, None])
+            vals.append(np.asarray(r.coef, dtype=float)[:, None])
+            lo.append(np.array([r.lo]))
+            hi.append(np.array([r.hi]))
+        R, V = np.concatenate(rows, axis=1), np.concatenate(vals, axis=1)
+        mask = R >= 0
+        lo_all, hi_all = np.concatenate(lo), np.concatenate(hi)
         lp = highspy.HighsLp()
-        lp.num_col_, lp.num_row_ = self.nvar, len(lo)
+        lp.num_col_, lp.num_row_ = self.nvar, len(lo_all)
         lp.col_cost_ = np.asarray(c, dtype=float)
         lp.col_lower_, lp.col_upper_ = np.zeros(self.nvar), np.ones(self.nvar)
-        lp.row_lower_, lp.row_upper_ = lo, hi
+        lp.row_lower_, lp.row_upper_ = lo_all, hi_all
         lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
-        lp.a_matrix_.start_ = np.concatenate([[0], np.cumsum(counts)])
-        lp.a_matrix_.index_ = index
-        lp.a_matrix_.value_ = np.ones(len(index))
+        lp.a_matrix_.start_ = np.concatenate([[0], np.cumsum(mask.sum(axis=1))])
+        lp.a_matrix_.index_ = R[mask]                       # aplatissement ligne par ligne = variable par variable
+        lp.a_matrix_.value_ = V[mask]
         lp.integrality_ = [highspy.HighsVarType.kInteger] * self.nvar
         return lp
 
-    def solve(self, c: np.ndarray, time_limit: float, max_off_list: float | None = None,
+    def solve(self, c: np.ndarray, time_limit: float, extra: Sequence[Row] = (),
               cancel: Cancel | None = None) -> _Solution:
-        """Minimise c.x ; `max_off_list` borne le nombre d'affectations hors liste."""
+        """Minimise c.x sous les contraintes (1)-(3) et les lignes supplémentaires `extra`."""
         h = highspy.Highs()
         h.setOptionValue("output_flag", False)
         h.setOptionValue("time_limit", float(time_limit))
         h.setOptionValue("mip_rel_gap", 0.0)
-        h.passModel(self._lp(c, max_off_list))
+        h.passModel(self._lp(c, extra))
         if cancel is None:
             h.run()
         else:
@@ -262,16 +292,25 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
           cost_function: str = "Rang au carré", time_limit: float = 120.0,
           log: Callable[[str], None] | None = None, *,
           guaranteed: Sequence[int] = (), guarantee_rank: int = 0,
-          cancel: Cancel | None = None) -> SolveResult:
+          cancel: Cancel | None = None, tie_break: bool = True,
+          student_keys: Sequence[str] | None = None) -> SolveResult:
     """Résout la répartition.
 
-    guaranteed : indices des étudiants dont le rang est garanti <= guarantee_rank (contrainte dure).
-    cancel     : permet d'interrompre le calcul depuis un autre fil ; le statut est alors « Annulé ».
+    weights      : poids par étudiant (1 par défaut) ; le coût de ses choix est multiplié par ce poids.
+                   L'application n'expose pas ce réglage (les priorités y sont une garantie, pas un poids).
+    guaranteed   : indices des étudiants dont le rang est garanti <= guarantee_rank (contrainte dure).
+    cancel       : permet d'interrompre le calcul depuis un autre fil ; le statut est alors « Annulé ».
+    tie_break    : départage déterministe entre les répartitions de coût optimal (étape 3).
+    student_keys : identifiants stables des étudiants pour le départage (par défaut : leur rang dans la
+                   liste, et le départage dépend alors de l'ordre des lignes).
     """
     log = log or (lambda s: None)
     t0 = time.time()
     n_stu, n_grp, T = len(prefs), len(group_names), int(n_blocs)
     weights = list(weights) if weights is not None else [1.0] * n_stu
+    keys = [str(k) for k in student_keys] if student_keys is not None else [str(i) for i in range(n_stu)]
+    if len(keys) != n_stu:
+        raise ValueError("student_keys doit avoir un identifiant par étudiant.")
     clean = _clean_prefs(prefs, {g: i for i, g in enumerate(group_names)})
     off_rank = max((len(r) for r in prefs), default=0) + 1
     guard = set(guaranteed) if guarantee_rank > 0 else set()
@@ -295,7 +334,31 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         return failure("Aucune solution", "Limite de temps atteinte avant d'obtenir une solution : "
                                           "augmentez la limite de temps du solveur.", model)
 
-    def success(model: _Model, res: _Solution, stages: list[str], optimal: bool) -> SolveResult:
+    def success(model: _Model, c: np.ndarray, res: _Solution, extra: list[Row], stages: list[str],
+                optimal: bool) -> SolveResult:
+        """Résultat final ; applique d'abord le départage (étape 3) si le coût optimal est prouvé."""
+        assert res.x is not None and res.objective is not None
+        tb = ""
+        if tie_break and optimal:
+            bound = Row(c, -np.inf, res.objective + COST_TOLERANCE * max(1.0, abs(res.objective)))
+            if remaining() <= 0:
+                tb = "Ignoré"
+                log("Départage ignoré : limite de temps atteinte.")
+            else:
+                res_c = model.solve(model.tie_break(keys, group_names), remaining(), extra + [bound], cancel=cancel)
+                if cancelled():
+                    return timeout(model)
+                if res_c.x is None:
+                    tb = "Ignoré"
+                    log("Départage ignoré : aucune solution dans le temps imparti (le coût reste optimal).")
+                else:
+                    res = _Solution(res_c.x, res.objective, True, bound=res.bound, gap=res.gap)
+                    tb = "Optimal" if res_c.optimal else "Non prouvé"
+                    stages = stages + ["Départage : affectation reproductible"
+                                       if res_c.optimal else "Départage : non prouvé (limite de temps)"]
+                    log("Départage : affectation reproductible." if res_c.optimal
+                        else "Départage interrompu par la limite de temps : l'affectation peut varier.")
+        assert res.x is not None
         assignment, rank, off = model.decode(res.x)
         status = "Optimal" if optimal else "Réalisable (limite de temps atteinte)"
         runtime = time.time() - t0
@@ -303,7 +366,8 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         return SolveResult(status, True, "", objective=res.objective, best_bound=res.bound, gap=res.gap,
                            runtime=runtime, n_variables=model.nvar, n_constraints=model.n_rows,
                            assignment=assignment, rank=rank, n_off_list=len(off), off_list=off,
-                           worst_rank=max((v for row in rank for v in row), default=0), stages=stages)
+                           worst_rank=max((v for row in rank for v in row), default=0), stages=stages,
+                           tie_break=tb)
 
     # --- contrôles de faisabilité évidents -----------------------------------------------
     if sum(capacities) < n_stu:
@@ -325,12 +389,13 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         model = _Model(listed, n_stu, capacities, T)
         log(f"Choix listés : {model.nvar} variables binaires, {model.n_rows} contraintes. "
             f"Lancement du solveur HiGHS (limite de temps : {time_limit:.0f} s)...")
-        res = model.solve(model.cost(weights, cost_function), remaining(), cancel=cancel)
+        c = model.cost(weights, cost_function)
+        res = model.solve(c, remaining(), cancel=cancel)
         if cancelled():
             return timeout(model)
         if res.x is not None:
             log("Tous les étudiants sont placés dans un de leurs choix.")
-            return success(model, res, ["Tous les étudiants placés dans leurs choix"], res.optimal)
+            return success(model, c, res, [], ["Tous les étudiants placés dans leurs choix"], res.optimal)
         if not res.infeasible:
             return timeout(model)
         log("Impossible de placer tous les étudiants dans leurs choix : recours aux groupes hors liste.")
@@ -353,15 +418,17 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
                                                               group_names, T), model)
         return failure("Infaisable", "Aucune répartition ne respecte les capacités avec un groupe différent à "
                                      "chaque bloc : augmentez des capacités ou réduisez le nombre de blocs.", model)
-    n_off = int(round(res_a.objective))
+    n_off = int(round(res_a.objective or 0.0))
     log(f"  A : {n_off} affectation(s) hors liste au minimum.")
     if remaining() <= 0:
         return timeout(model)
-    res_b = model.solve(model.cost(weights, cost_function), remaining(), max_off_list=float(n_off),   # B : coût
-                        cancel=cancel)
+    off_bound = [Row(model.is_off, 0.0, float(n_off))]
+    c = model.cost(weights, cost_function)
+    res_b = model.solve(c, remaining(), off_bound, cancel=cancel)                   # B : coût
     if res_b.x is None or cancelled():
         return timeout(model)
-    return success(model, res_b, [f"A : {n_off} affectation(s) hors liste (minimum)", "B : coût minimal"],
+    return success(model, c, res_b, off_bound,
+                   [f"A : {n_off} affectation(s) hors liste (minimum)", "B : coût minimal"],
                    res_a.optimal and res_b.optimal)
 
 

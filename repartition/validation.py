@@ -6,7 +6,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -14,11 +14,17 @@ from .config import Config
 
 CHOICE_PATTERNS = [
     re.compile(r"(?:^|[\s\[(])(\d+)\s*(?:er|re|e|ème|eme|nd|st|rd|th)?\s*(?:choix|choice|pr[eé]f\w*)\b", re.I),
-    re.compile(r"(?:choix|choice|pr[eé]f\w*|wish|option|rang|rank)\W*(\d+)\W*$", re.I),
+    re.compile(r"(?:choix|choice|pr[eé]f[a-zé]*|wish|option|rang|rank)[\W_]*(\d+)\W*$", re.I),
     re.compile(r"^\s*(\d+)\s*$"),
 ]
 TIME_WORDS = ("horodateur", "timestamp", "heure de fin", "completion time", "end time",
               "heure de début", "start time", "date de réponse")
+# Colonne du numéro d'étudiant : en-têtes exacts (normalisés) ou formes composées « numéro d'étudiant »,
+# « n° étudiant », « id étudiant », « student id », « student number »...
+ID_EXACT = {"id", "code", "identifiant", "matricule", "immatriculation", "sciper"}
+ID_RE = re.compile(r"\b(?:n[o°]?|num(?:ero)?|id(?:entifiant)?|code|matricule)\W{0,3}(?:d\W{0,2})?"
+                   r"(?:etudiant|student|immatriculation)|\bstudent\W*(?:id|number|no)\b")
+ID_HEADER = "Numéro d'étudiant"      # en-tête du modèle Excel
 
 
 def norm(s) -> str:
@@ -43,13 +49,24 @@ class Issue:
     row: int | None        # numéro de ligne dans le fichier (1 = en-tête)
     column: str
     message: str
+    code: str = ""         # famille du problème (ex. « doublon ») pour les actions de l'interface
+
+DUPLICATE_CHOICE = "doublon"
 
 
 @dataclass
 class Student:
     id: str
-    info: dict[str, str]           # colonnes d'identité (Nom, Prénom, e-mail...)
+    info: dict[str, str]           # colonnes d'identité (numéro, Nom, Prénom, e-mail...)
     prefs: list[str]               # noms de groupes canoniques (chaîne vide si manquant)
+    name: str = ""                 # « Nom Prénom » si le fichier le donne : affichage seulement
+
+    @property
+    def label(self) -> str:
+        """Texte affiché pour l'étudiant : son nom, suivi de l'identifiant s'il en diffère."""
+        if self.name and self.name != self.id:
+            return f"{self.name} ({self.id})"
+        return self.id
 
 
 @dataclass
@@ -90,10 +107,12 @@ def read_table(path: str | Path) -> tuple[pd.DataFrame, str]:
         sheet = xls.sheet_names[0]
         for sn in xls.sheet_names:
             probe = xls.parse(sn, header=None, dtype=object, nrows=12)
+            assert isinstance(probe, pd.DataFrame)              # une seule feuille demandée
             if any(choice_number(v) for v in probe.fillna("").astype(str).values.ravel()):
                 sheet = sn
                 break
         raw = xls.parse(sheet, header=None, dtype=object)
+        assert isinstance(raw, pd.DataFrame)
     if raw.empty:
         raise ValueError("Le fichier est vide.")
     best, best_n = 0, -1
@@ -128,11 +147,17 @@ def _find(columns: list[str], *keys: str, exact: bool = False) -> str | None:
     return None
 
 
+def is_id_header(header: str) -> bool:
+    """Vrai si l'en-tête désigne un numéro d'étudiant (« Numéro d'étudiant », « ID », « Matricule »...)."""
+    n = norm(header)
+    return n in ID_EXACT or bool(ID_RE.search(n))
+
+
 def detect_identity(columns: list[str]) -> dict[str, str]:
     """Colonnes d'identité détectées : id, nom, prenom, email, time."""
     out = {}
     cols = [c for c in columns if c != "__row__"]
-    if (c := _find(cols, "id", "code", "identifiant", "matricule", "numero etudiant", exact=True)):
+    if (c := next((x for x in cols if is_id_header(x)), None)):
         out["id"] = c
     if (c := _find(cols, "nom", "last name", "surname", "family name", exact=True)) or \
        (c := next((x for x in cols if norm(x) == "nom de famille"), None)):
@@ -168,20 +193,16 @@ def find_choice_columns(columns: list[str], n_prefs: int) -> tuple[dict[int, str
     return found, issues
 
 
-def id_strategies(columns: list[str], ident: dict[str, str], choice_columns: Iterable[str]) -> dict[str, list[str]]:
-    """Façons d'identifier un étudiant : libellé affiché -> colonnes à concaténer (ordre de préférence)."""
+def id_strategies(ident: dict[str, str]) -> dict[str, list[str]]:
+    """Façons d'identifier un étudiant : libellé affiché -> colonnes à concaténer, par ordre de préférence.
+
+    Le numéro d'étudiant d'abord, sinon Nom + Prénom. L'adresse e-mail n'identifie jamais un étudiant.
+    """
     out: dict[str, list[str]] = {}
     if "id" in ident:
         out[f"Colonne « {ident['id']} »"] = [ident["id"]]
     if "nom" in ident and "prenom" in ident:
         out[f"« {ident['nom']} » + « {ident['prenom']} »"] = [ident["nom"], ident["prenom"]]
-    if "email" in ident:
-        out[f"Colonne « {ident['email']} »"] = [ident["email"]]
-    if not out:
-        choice_columns = set(choice_columns)
-        others = [c for c in columns if c not in choice_columns]
-        if others:
-            out[f"Colonne « {others[0]} »"] = [others[0]]
     return out
 
 
@@ -211,7 +232,7 @@ def parse_prefs(values: list[str], columns: list[str], canon: dict[str, str], si
             sev: Severity = "Avertissement" if tolerate_duplicates else "Erreur"
             note = " Le doublon sera ignoré." if tolerate_duplicates else ""
             issues.append(Issue(sev, rown, col, f"Doublon : « {name} » déjà choisi en "
-                                                f"Choix {seen[name]} ({sid}).{note}"))
+                                                f"Choix {seen[name]} ({sid}).{note}", DUPLICATE_CHOICE))
             prefs.append("" if tolerate_duplicates else name)
             continue
         seen[name] = k
@@ -221,9 +242,9 @@ def parse_prefs(values: list[str], columns: list[str], canon: dict[str, str], si
 
 @dataclass
 class _Answer:
-    """Une ligne valide du fichier : l'étudiant, l'horodatage de sa réponse et son numéro de ligne."""
+    """Une ligne valide du fichier : l'étudiant, l'horodatage de sa réponse (pd.NaT si absent) et son numéro de ligne."""
     student: Student
-    stamp: object
+    stamp: Any
     row: int
 
 
@@ -271,16 +292,18 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
     res.issues += issues
     res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
     ident = detect_identity(columns)
-    strategies = id_strategies(columns, ident, found.values())
+    strategies = id_strategies(ident)
     res.id_strategies = list(strategies)
     if not strategies:
-        res.issues.append(Issue("Erreur", 1, "", "Aucune colonne d'identification des étudiants détectée "
-                                                 "(attendu : ID/Code, Nom + Prénom ou e-mail)."))
+        res.issues.append(Issue("Erreur", 1, "", (
+            f"Aucune colonne d'identification des étudiants : ajoutez une colonne « {ID_HEADER} » (ou « ID », "
+            f"« Matricule »...), sinon les colonnes « Nom » et « Prénom ».")))
         return res
     res.id_strategy = id_strategy if id_strategy in strategies else res.id_strategies[0]
     if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
         return res
     id_cols = strategies[res.id_strategy]
+    name_cols = [ident[k] for k in ("nom", "prenom") if k in ident]
     info_cols = [ident[k] for k in ("id", "nom", "prenom", "email") if k in ident]
     time_col = ident.get("time")
 
@@ -292,16 +315,18 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
         if all(not clean(record[c]) for c in columns):           # ligne entièrement vide
             continue
         sid = " ".join(clean(record[c]) for c in id_cols).strip()
+        name = " ".join(clean(record[c]) for c in name_cols).strip()
         if not sid:
-            res.issues.append(Issue("Erreur", rown, ", ".join(id_cols), "Identifiant étudiant manquant."))
+            res.issues.append(Issue("Erreur", rown, ", ".join(id_cols),
+                                    f"Identifiant étudiant manquant{f' ({name})' if name else ''}."))
             continue
         prefs, issues = parse_prefs([clean(record[c]) for c in res.choice_columns], res.choice_columns, canon,
-                                    sid, rown, tolerate_duplicates)
+                                    name or sid, rown, tolerate_duplicates)
         res.issues += issues
         if any(i.severity == "Erreur" for i in issues):
             continue
         stamp = pd.to_datetime(record[time_col], errors="coerce", dayfirst=True) if time_col else pd.NaT
-        answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs), stamp, rown))
+        answers.append(_Answer(Student(sid, {c: clean(record[c]) for c in info_cols}, prefs, name), stamp, rown))
     res.students, issues = keep_one_answer_per_student(answers, time_col, id_cols)
     res.issues += issues
     if not res.students and not res.errors:
@@ -318,19 +343,21 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
 
 
 def write_template(path: str | Path, cfg: Config) -> None:
-    """Modèle Excel à remplir (Nom, Prénom, Choix 1..N) + feuille listant les groupes autorisés."""
+    """Modèle Excel à remplir (Numéro d'étudiant, Nom, Prénom, Choix 1..N) + feuille des groupes autorisés."""
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
     wb = Workbook()
     ws = wb.active
+    assert ws is not None                        # un classeur neuf a toujours une feuille active
     ws.title = "Préférences"
-    ws.append(["Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
+    ws.append([ID_HEADER, "Nom", "Prénom"] + [f"Choix {k}" for k in range(1, cfg.n_prefs + 1)])
     for c in ws[1]:
         c.font = Font(bold=True)
         c.fill = PatternFill("solid", fgColor="EAF1FB")
-    ws.append(["Dupont", "Marie"] + cfg.group_names[:cfg.n_prefs])
-    for i, w in enumerate([18, 18] + [28] * cfg.n_prefs, 1):
-        ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+    ws.append(["12345678", "Dupont", "Marie"] + cfg.group_names[:cfg.n_prefs])
+    for i, w in enumerate([20, 18, 18] + [28] * cfg.n_prefs, 1):
+        ws.column_dimensions[get_column_letter(i)].width = w
     wg = wb.create_sheet("Groupes autorisés")
     wg.append(["Groupe", "Capacité"])
     for g in cfg.groups:

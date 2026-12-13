@@ -1,4 +1,4 @@
-"""Archive de reproductibilité : tout ce qu'il faut pour revoir et relancer la répartition."""
+"""Archive de reproductibilité : tout ce qu'il faut pour revoir, relancer et rouvrir une répartition."""
 from __future__ import annotations
 
 import csv
@@ -7,18 +7,24 @@ import io
 import json
 import tempfile
 import zipfile
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from . import __version__, solver
+from .config import Config, Priorities
 from .export_excel import build_excel
 from .pipeline import RunData
+
+NORMALISED_CSV = "input/preferences_normalisees.csv"
 
 REPRODUCE_PY = '''\
 """Relance l'optimisation à partir des fichiers de cette archive et compare avec le résultat d'origine.
 
 Usage :   python code/reproduce.py          (depuis la racine de l'archive)
-Dépendances : numpy, highspy (voir code/requirements.txt). Code de sortie 0 = résultat identique.
+Dépendances : numpy, highspy (voir code/requirements.txt).
+Codes de sortie : 0 = même coût et même affectation ; 3 = même coût, affectation différente ;
+                  1 = coût différent ; 2 = aucune solution.
 """
 import csv
 import json
@@ -42,13 +48,13 @@ with open(ROOT / "input" / "preferences_normalisees.csv", encoding="utf-8", newl
     for row in csv.DictReader(f):
         ids.append(row["id"])
         prefs.append([row[f"choix_{k}"] for k in range(1, n_prefs + 1)])
-weights = [float(cfg["priorities"]["weights"].get(i, 1.0)) for i in ids]
-
-guaranteed = [k for k, i in enumerate(ids) if i in cfg["priorities"]["weights"]]
-res = solver.solve(groups, caps, cfg["config"]["n_blocs"], prefs, weights,
+priority = set(cfg["priorities"].get("students", []))
+guaranteed = [k for k, i in enumerate(ids) if i in priority]
+res = solver.solve(groups, caps, cfg["config"]["n_blocs"], prefs, None,
                    cfg["config"]["cost_function"], cfg["config"]["time_limit"], log=print,
                    guaranteed=guaranteed,
-                   guarantee_rank=cfg["priorities"].get("guarantee_rank", 0))
+                   guarantee_rank=cfg["priorities"].get("guarantee_rank", 1) if guaranteed else 0,
+                   student_keys=ids)
 expected = cfg["result"]["objective"]
 print(f"Objectif recalculé : {res.objective}   |   objectif d'origine : {expected}")
 if not res.ok:
@@ -61,12 +67,22 @@ with open(out, "w", encoding="utf-8", newline="") as f:
     for i, sid in enumerate(ids):
         for t, g in enumerate(res.assignment[i]):
             w.writerow([sid, t + 1, groups[g], res.rank[i][t]])
-if expected is not None and abs(res.objective - expected) < 1e-6:
-    print("OK : même valeur optimale que lors de la répartition d'origine.")
-    print("(Plusieurs répartitions peuvent avoir le même coût optimal : seule la valeur de l'objectif est garantie.)")
+if expected is None or abs(res.objective - expected) >= 1e-6:
+    print("DIFFÉRENCE : la valeur de l'objectif n'est pas identique.")
+    sys.exit(1)
+print("OK : même valeur optimale que lors de la répartition d'origine.")
+original = {}
+with open(ROOT / "output" / "affectations.csv", encoding="utf-8", newline="") as f:
+    for row in csv.DictReader(f):
+        original[(row["id"], int(row["bloc"]))] = row["groupe"]
+diff = sum(1 for i, sid in enumerate(ids) for t, g in enumerate(res.assignment[i])
+           if original.get((sid, t + 1)) != groups[g])
+if diff == 0:
+    print("OK : affectation identique, étudiant par étudiant.")
     sys.exit(0)
-print("DIFFÉRENCE : la valeur de l'objectif n'est pas identique.")
-sys.exit(1)
+print(f"ATTENTION : {diff} affectation(s) diffèrent de l'original (même coût optimal). Causes possibles : "
+      "départage non prouvé lors du calcul d'origine (limite de temps) ou version différente du solveur HiGHS.")
+sys.exit(3)
 '''
 
 
@@ -92,11 +108,10 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
     if src and src.exists():
         files[f"input/{src.name}"] = src.read_bytes()
     info_cols = run.info_columns
-    files["input/preferences_normalisees.csv"] = _csv_bytes(
+    files[NORMALISED_CSV] = _csv_bytes(
         ["id"] + [f"info_{c}" for c in info_cols] + [f"choix_{k}" for k in range(1, N + 1)],
         [[s.id] + [s.info.get(c, "") for c in info_cols] + list(s.prefs) for s in run.students])
-    files["input/priorites.csv"] = _csv_bytes(
-        ["id", "poids"], [[k, v] for k, v in run.priorities.weights.items()])
+    files["input/priorites.csv"] = _csv_bytes(["id"], [[sid] for sid in run.priorities.students])
 
     # --- configuration + résultat résumé ---------------------------------------------------------
     res = run.result
@@ -109,15 +124,16 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
         "n_students": run.n,
         "result": {"status": res.status, "objective": res.objective, "best_bound": res.best_bound,
                    "gap": res.gap, "runtime_seconds": res.runtime, "n_variables": res.n_variables,
-                   "n_constraints": res.n_constraints},
+                   "n_constraints": res.n_constraints, "tie_break": res.tie_break},
     }
     files["config.json"] = json.dumps(meta, ensure_ascii=False, indent=2).encode("utf-8")
 
     # --- sorties ---------------------------------------------------------------------------------
     lt = run.long_table()
     files["output/affectations.csv"] = _csv_bytes(
-        ["id", "bloc", "groupe", "rang", "prioritaire", "poids"],
-        [[r.id, r.bloc, r.groupe, r.rang, int(r.prioritaire), r.poids] for r in lt.itertuples()])
+        ["id", "bloc", "groupe", "rang", "prioritaire"],
+        [[r[0], int(r[1]), r[2], int(r[3]), int(r[4])]
+         for r in lt[["id", "bloc", "groupe", "rang", "prioritaire"]].itertuples(index=False)])
     with tempfile.TemporaryDirectory() as td:
         xl = Path(td) / "repartition.xlsx"
         build_excel(run, xl)
@@ -147,24 +163,70 @@ def build_zip(run: RunData, path: str | Path, extra: dict[str, bytes | str | Pat
 
 def _readme(meta: dict, run: RunData, names: list[str]) -> str:
     r = meta["result"]
+    reproducible = r.get("tie_break") == "Optimal"
     lines = [
         "# Archive de reproductibilité — répartition de blocs", "",
         f"- Application : {meta['application']} v{meta['version']} (solveur v{meta['solver_version']})",
         f"- Répartition lancée le : {meta['started']}",
         f"- Étudiants : {meta['n_students']} — groupes : {len(run.cfg.groups)} — blocs : {run.cfg.n_blocs} "
         f"— préférences : {run.cfg.n_prefs}",
-        f"- Fonction de coût : {run.cfg.cost_function} — étudiants prioritaires : {len(run.priorities.weights)}",
-        f"- Résultat : {r['status']} — objectif = {r['objective']} — durée = {r['runtime_seconds']:.2f} s", "",
+        f"- Fonction de coût : {run.cfg.cost_function} — étudiants prioritaires : {len(run.priorities.students)}"
+        + (f" (rang garanti ≤ {run.priorities.guarantee_rank})" if run.priorities.students else ""),
+        f"- Résultat : {r['status']} — objectif = {r['objective']} — durée = {r['runtime_seconds']:.2f} s",
+        f"- Départage déterministe : {r.get('tie_break') or 'désactivé'}", "",
         "## Contenu", "",
     ]
     lines += [f"- `{n}`" for n in names] + ["- `checksums.sha256` (empreintes SHA-256 de tous les fichiers)", "",
         "## Relancer le calcul", "",
         "```", "python -m pip install -r code/requirements.txt", "python code/reproduce.py", "```", "",
         "Le script relit `config.json` et `input/preferences_normalisees.csv`, relance `code/solver.py` "
-        "(copie exacte du solveur utilisé) et vérifie que la valeur optimale de l'objectif est identique. "
-        "Plusieurs répartitions peuvent avoir le même coût optimal : c'est la valeur de l'objectif, "
-        "pas forcément l'affectation de chaque étudiant, qui est garantie.", "",
+        "(copie exacte du solveur utilisé), vérifie que la valeur optimale de l'objectif est identique, puis "
+        "compare l'affectation obtenue à `output/affectations.csv`.",
+        ("Le départage déterministe a été prouvé optimal lors du calcul d'origine : la même affectation, étudiant "
+         "par étudiant, est attendue (avec la même version de HiGHS)." if reproducible else
+         "Le départage déterministe n'a pas été prouvé optimal lors du calcul d'origine : seule la valeur de "
+         "l'objectif est garantie identique."), "",
+        "## Rouvrir dans l'application", "",
+        "Sur l'écran d'accueil, « Ouvrir une archive ZIP… » recharge la configuration, les priorités et le "
+        "fichier source de cette archive.", "",
         "## Données personnelles", "",
         "Cette archive contient les préférences et les noms des étudiants : ne la partagez qu'avec les "
         "personnes autorisées.", ""]
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------------------------------------
+@dataclass
+class Archive:
+    """Ce que l'application recharge depuis une archive : configuration, priorités et fichier source."""
+    cfg: Config
+    priorities: Priorities
+    source_name: str            # nom du fichier source (ou du CSV normalisé s'il manque)
+    source_bytes: bytes
+    started: str = ""
+
+
+def load_zip(path: str | Path) -> Archive:
+    """Lit une archive produite par `build_zip`. Lève `ValueError` si elle est incomplète ou invalide."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            if "config.json" not in names:
+                raise ValueError("Ce fichier n'est pas une archive de répartition (config.json absent).")
+            meta = json.loads(z.read("config.json").decode("utf-8"))
+            if not isinstance(meta, dict) or "config" not in meta:
+                raise ValueError("Archive invalide : config.json n'a pas le format attendu.")
+            cfg = Config.from_dict(meta["config"])
+            prio = Priorities.from_dict(meta.get("priorities", {}))
+            src = meta.get("source_file") or ""
+            if src and f"input/{src}" in names:
+                source_name, data = src, z.read(f"input/{src}")
+            elif NORMALISED_CSV in names:
+                source_name, data = Path(NORMALISED_CSV).name, z.read(NORMALISED_CSV)
+            else:
+                raise ValueError("Archive invalide : aucun fichier de préférences.")
+    except zipfile.BadZipFile as e:
+        raise ValueError("Ce fichier n'est pas une archive ZIP lisible.") from e
+    except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise ValueError(f"Archive invalide : {e}") from e
+    return Archive(cfg, prio, source_name, data, str(meta.get("started", "")))

@@ -110,5 +110,43 @@ def test_runs_in_reasonable_time_for_400_students():
     rnd = random.Random(1)
     prefs = [rnd.sample(groups, 8) for _ in range(400)]
     res = solve(groups, [45] * 12, 4, prefs, time_limit=60)
-    assert res.ok and res.status == "Optimal"
+    assert res.ok and res.status == "Optimal" and res.tie_break == "Optimal"
     assert res.runtime < 30
+
+
+# --- départage déterministe (reproductibilité) -------------------------------------------------------
+def test_tie_break_makes_the_assignment_independent_of_row_order():
+    prefs = make_prefs(80, 4, seed=5)
+    keys = [f"etu{i}" for i in range(80)]
+    caps = [15] * 6
+    a = solve(GROUPS, caps, 2, prefs, student_keys=keys)
+    rnd = random.Random(11)
+    order = list(range(80))
+    rnd.shuffle(order)
+    b = solve(GROUPS, caps, 2, [prefs[i] for i in order], student_keys=[keys[i] for i in order])
+    assert a.ok and b.ok and a.objective == b.objective
+    assert all(a.assignment[i] == b.assignment[j] for j, i in enumerate(order))
+    assert a.tie_break == "Optimal" and "Départage" in a.stages[-1]
+
+
+def test_tie_break_keeps_the_optimal_cost():
+    prefs = [["G0", "G1", "G2"], ["G0", "G2", "G1"], ["G0", "G1", "G2"]]
+    caps = [1, 1, 1, 1, 1, 1]
+    with_tb = solve(GROUPS, caps, 1, prefs, cost_function="Rang")
+    without = solve(GROUPS, caps, 1, prefs, cost_function="Rang", tie_break=False)
+    assert with_tb.objective == without.objective == 1 + 2 + 2      # G0 à un seul, les deux autres en 2e choix
+    assert without.tie_break == "" and with_tb.tie_break == "Optimal"
+    assert sum(rank_cost(r[0], "Rang") for r in with_tb.rank) == with_tb.objective
+
+
+def test_tie_break_applies_to_the_off_list_model_too():
+    prefs = [["G0"], ["G0"], ["G1"]]
+    res = solve(GROUPS, [1, 1, 1, 1, 1, 1], 1, prefs, student_keys=["a", "b", "c"])
+    assert res.ok and res.n_off_list == 1 and res.tie_break == "Optimal"
+    res2 = solve(GROUPS, [1, 1, 1, 1, 1, 1], 1, prefs[::-1], student_keys=["c", "b", "a"])
+    assert res2.assignment[::-1] == res.assignment
+
+
+def test_student_keys_must_match_students():
+    with pytest.raises(ValueError):
+        solve(GROUPS, [5] * 6, 1, [["G0"], ["G1"]], student_keys=["only one"])

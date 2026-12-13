@@ -70,7 +70,7 @@ def compute(run: RunData) -> Stats:
         "n_top1": int((lt["rang"] == 1).sum()),
         "objective": run.result.objective, "runtime": run.result.runtime,
         "status": run.result.status, "gap": run.result.gap,
-        "n_priority": len(run.priorities.weights),
+        "n_priority": len(run.priorities.students),
         "n_off_list": int((lt["rang"] > N).sum()),
     }
 
@@ -83,7 +83,7 @@ def compute(run: RunData) -> Stats:
     for label, flag in (("Prioritaires", True), ("Autres étudiants", False)):
         sub = lt[lt["prioritaire"] == flag]
         if len(sub):
-            prio[label] = {"n_students": int(sub["id"].nunique()), "mean_rank": float(sub["rang"].mean()),
+            prio[label] = {"n_students": len(set(sub["id"])), "mean_rank": float(sub["rang"].mean()),
                            "pct_top1": float((sub["rang"] == 1).mean()),
                            "pct_top3": float((sub["rang"] <= top3).mean())}
 

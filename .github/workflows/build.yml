@@ -3,11 +3,12 @@ name: Build and test
 # Seule façon officielle de construire l'application : teste puis construit les paquets Windows et macOS
 # dans un environnement neuf, identique à chaque fois (Python et dépendances figés par uv.lock).
 # Les paquets sont téléchargeables dans l'onglet « Actions » (artefacts) ; un tag vX.Y.Z crée une Release.
+# Pour économiser les minutes d'Actions (dépôt privé), le workflow ne tourne que sur main et les tags :
+# les pull requests ne le déclenchent pas (lancer `uv run pytest` et `uv run pyright` en local avant de fusionner).
 on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -28,6 +29,8 @@ jobs:
           enable-cache: true
       - name: Install Python and dependencies (versions from .python-version and uv.lock)
         run: uv sync --locked
+      - name: Type check (pyright)
+        run: uv run --locked pyright
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen

@@ -10,7 +10,7 @@ def make(n=40, n_blocs=2, n_prefs=4, prio=()):
     cfg = Config(n_blocs=n_blocs, n_prefs=n_prefs, groups=groups, cost_function="Rang")
     rnd = random.Random(3)
     studs = [Student(f"S{i}", {"Nom": f"N{i}"}, rnd.sample(cfg.group_names, n_prefs)) for i in range(n)]
-    pr = Priorities(weights={f"S{i}": 3.0 for i in prio})
+    pr = Priorities(students=[f"S{i}" for i in prio], guarantee_rank=n_blocs)
     return cfg, studs, pr
 
 
@@ -28,7 +28,7 @@ def test_long_table_shape_and_scores():
     cfg, studs, pr = make()
     run = pipeline.run(cfg, studs, pr)
     lt = run.long_table()
-    assert len(lt) == 40 * 2
+    assert len(lt) == 40 * 2 and "poids" not in lt.columns
     assert lt["score"].between(0, 100).all()
     assert (lt[lt["rang"] == 1]["score"] == 100).all()
     st = run.student_table()
@@ -40,7 +40,7 @@ def test_stats_are_consistent():
     run = pipeline.run(cfg, studs, pr)
     s = stats.compute(run)
     k = s["kpi"]
-    assert k["n_students"] == 40 and k["n_assignments"] == 80
+    assert k["n_students"] == 40 and k["n_assignments"] == 80 and k["n_priority"] == 3
     assert s["dist"]["tous"].sum() == 80
     assert (s["dist"]["prioritaires"] + s["dist"]["autres"] == s["dist"]["tous"]).all()
     g = s["groups"]
@@ -52,15 +52,17 @@ def test_stats_are_consistent():
     assert 0 <= k["pct_top1"] <= k["pct_top3"] <= k["pct_top5"] <= 1
 
 
-def test_priority_students_do_better_on_average_when_contested():
+def test_priority_students_get_their_guaranteed_rank_when_contested():
     groups = [Group("A", 3), Group("B", 100), Group("C", 100)]
     cfg = Config(n_blocs=1, n_prefs=3, groups=groups, cost_function="Rang")
     studs = [Student(f"S{i}", {}, ["A", "B", "C"]) for i in range(10)]
-    pr = Priorities(weights={"S0": 3.0, "S1": 3.0, "S2": 3.0})
+    pr = Priorities(students=["S0", "S1", "S2"], guarantee_rank=1)
     run = pipeline.run(cfg, studs, pr)
+    assert any("prioritaire" in l and "<= 1" in l for l in run.log)
     s = stats.compute(run)["priority"]
     assert s["Prioritaires"]["mean_rank"] == 1.0
     assert s["Autres étudiants"]["mean_rank"] > 1.0
+    assert all(run.result.rank[i][0] == 1 for i in range(3))
 
 
 def test_failed_run_is_reported_not_raised():
@@ -70,6 +72,18 @@ def test_failed_run_is_reported_not_raised():
     run = pipeline.run(cfg, studs, Priorities())
     assert not run.result.ok
     assert any("ÉCHEC" in l for l in run.log)
+
+
+def test_same_file_in_another_order_gives_the_same_assignment():
+    cfg, studs, pr = make(n=60, n_blocs=1, prio=(3, 4))
+    a = pipeline.run(cfg, studs, pr)
+    rnd = random.Random(9)
+    shuffled = studs[:]
+    rnd.shuffle(shuffled)
+    b = pipeline.run(cfg, shuffled, pr)
+    by_a = {s.id: a.result.assignment[i] for i, s in enumerate(studs)}
+    by_b = {s.id: b.result.assignment[i] for i, s in enumerate(shuffled)}
+    assert a.result.objective == b.result.objective and by_a == by_b
 
 
 def test_selftest_runs(tmp_path):

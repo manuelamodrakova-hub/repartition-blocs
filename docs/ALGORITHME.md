@@ -30,7 +30,7 @@ Ce n'est pas un tirage au sort ni une heuristique « glouton, étudiant par étu
 |---|---|
 | $\mathcal E,\ \mathcal G,\ \mathcal T=\{1,\dots,T\}$ | étudiants, groupes, blocs |
 | $C_g$ | capacité du groupe $g$ (par bloc) |
-| $w_i \ge 1$ | poids de l'étudiant $i$ ($w_i=1$ sauf étudiant prioritaire, section 5) |
+| $w_i \ge 1$ | poids de l'étudiant $i$ ; $w_i=1$ pour tous dans l'application (le solveur accepte d'autres valeurs, section 5.1) |
 | $L_i$ | ensemble des choix **valides** de $i$ : couples $(k,g)$ — un choix vide, inconnu ou répété est ignoré, et chaque choix garde son **rang d'origine** |
 | $\mathcal P^{\text{liste}}$ | **options listées** $p=(i,k,g)$ avec $(k,g)\in L_i$ : « $i$ a mis $g$ au rang $k$ » |
 | $\mathcal P^{\text{hors}}$ | **options hors liste** $p=(i,N{+}1,g)$ avec $g$ non listé par $i$ (section 3) |
@@ -112,6 +112,9 @@ Un étudiant garanti (section 5) n'a jamais d'option hors liste. Les affectation
 dans les statistiques. L'interface les signale par un bandeau d'avertissement qui **nomme les étudiants concernés**
 et leur groupe ; quand il n'y en a pas, elle confirme que tous sont placés dans un de leurs choix.
 
+Un étudiant qui n'a pas d'identifiant stable n'existe pas dans l'application : chaque étudiant est identifié par son
+numéro d'étudiant (à défaut, Nom + Prénom) ; cet identifiant sert aussi au départage (section 6).
+
 ## 4. Fonctions de coût : quelle notion d'« équité » ?
 
 | Fonction | $c(k)$ | $c(1),\dots,c(5)$ | Effet |
@@ -134,13 +137,16 @@ question technique. Pour une affectation hors liste, $c(N+1)$ est utilisé (rang
 Sur les données réelles du projet ($E=251$, $G=12$, $T=1$, $N=8$), le modèle avec la fonction « Rang » retrouve
 exactement l'optimum du classeur Excel d'origine (coût $348$).
 
-## 5. Étudiants prioritaires : pondération ou garantie
+## 5. Étudiants prioritaires : une garantie
 
-Deux mécanismes, **combinables**.
+Dans l'application, un étudiant prioritaire est un étudiant **garanti** (section 5.2) : il obtient un choix de rang
+$\le K$, sans exception. Le solveur sait aussi pondérer un étudiant (section 5.1) ; ce mécanisme n'est pas exposé dans
+l'interface, parce qu'un poids est une préférence floue dont l'effet est difficile à expliquer, alors qu'une garantie
+se vérifie d'un coup d'œil. Il est conservé dans le code (`weights`) pour un usage futur.
 
-### 5.1 Pondération (préférence forte, sans garantie)
+### 5.1 Pondération (conservée dans le solveur, non exposée)
 
-Un étudiant prioritaire reçoit un poids $w_i>1$ ($3$ par défaut, réglable étudiant par étudiant). Tous ses coûts sont
+Un étudiant pondéré reçoit un poids $w_i>1$. Tous ses coûts sont
 multipliés par $w_i$ : l'algorithme « paie » $w_i$ fois plus cher chaque degré de déception de cet étudiant, et fait
 donc passer ses vœux en premier **en cas de conflit**.
 
@@ -158,10 +164,10 @@ si $S_1$ doit alors descendre au rang $3$.
 place de capacité $1$, ou si un autre étudiant perdrait beaucoup plus que $w_i$ fois le gain, le premier choix n'est pas
 assuré.
 
-### 5.2 Garantie (contrainte dure)
+### 5.2 Garantie (contrainte dure) — ce que fait l'application
 
-Oui, on peut rendre la priorité **garantie** : il suffit de passer de la pénalité à une **contrainte**. On choisit un
-rang garanti $K\in\{1,\dots,N\}$ et l'ensemble $\mathcal Q$ des prioritaires ; la contrainte (4) supprime pour eux toutes
+La priorité est une **contrainte**, pas une pénalité. On choisit un rang garanti $K\in\{1,\dots,N\}$ ($1$ par
+défaut : premier choix) et l'ensemble $\mathcal Q$ des prioritaires ; la contrainte (4) supprime pour eux toutes
 les options de rang $>K$ :
 
 $$
@@ -169,8 +175,8 @@ x_{p,t}=0\qquad \forall i\in\mathcal Q,\ \forall p\in\mathcal P_i\ \text{avec}\ 
 $$
 
 Chaque prioritaire reçoit alors, **à chaque bloc**, un choix de rang $\le K$ — le premier choix si $K=1$. Le solveur
-optimise le reste de la répartition à l'intérieur de cette contrainte (les poids $w_i$ restent utilisés pour départager
-les prioritaires entre eux).
+optimise le reste de la répartition à l'intérieur de cette contrainte ; entre prioritaires, et entre prioritaires et
+autres étudiants, c'est le coût global (puis le départage de la section 6) qui tranche.
 
 Précautions :
 
@@ -189,17 +195,18 @@ comme à la section 6.
 
 ## 6. Algorithme complet (pseudo-code)
 
-La résolution est **lexicographique** (d'abord le moins possible d'affectations hors liste, ensuite le coût). Pour ne
-pas alourdir le cas habituel, elle se fait en deux phases : on résout d'abord le modèle **sans** options hors liste ; ce
-n'est que s'il est infaisable qu'on construit le modèle élargi et ses deux étapes. Chaque résolution est un programme
-linéaire en nombres entiers résolu **exactement**.
+La résolution est **lexicographique** : d'abord le moins possible d'affectations hors liste, ensuite le coût, enfin un
+critère de **départage** qui rend l'affectation reproductible. Pour ne pas alourdir le cas habituel, les deux premiers
+critères se traitent en deux phases : on résout d'abord le modèle **sans** options hors liste ; ce n'est que s'il est
+infaisable qu'on construit le modèle élargi et ses deux étapes. Chaque résolution est un programme linéaire en nombres
+entiers résolu **exactement**.
 
 ```text
 ALGORITHME Répartition
-ENTRÉES   étudiants E, groupes G avec capacités C_g, nombre de blocs T,
-          préférences (listes de N groupes), poids w_i,
+ENTRÉES   étudiants E (avec un identifiant stable id_i), groupes G avec capacités C_g, nombre de blocs T,
+          préférences (listes de N groupes), poids w_i (1 dans l'application),
           fonction de coût c,
-          ensemble Q des étudiants garantis et rang garanti K (K = 0 : pas de garantie),
+          ensemble Q des étudiants garantis et rang garanti K (Q vide : pas de garantie),
           limite de temps
 SORTIE    affectation[i][t] (groupe) et rang[i][t], ou un diagnostic d'infaisabilité
 
@@ -226,17 +233,31 @@ SORTIE    affectation[i][t] (groupe) et rang[i][t], ou un diagnostic d'infaisabi
 21. // Étape B : coût pondéré, à nombre hors liste figé
 22. x* <- optimum de  min  somme de w_i * c(k_p) * x[p,t]  sous  somme hors liste <= U*
 23.
-24. POUR CHAQUE (p,t) avec x*[p,t] = 1
-25.     affectation[i_p][t] <- g_p ;  rang[i_p][t] <- k_p
-26. statut <- « Optimal » si toutes les résolutions ont été prouvées optimales,
-27.            sinon « Réalisable (limite de temps atteinte) »
-28. RETOURNER (affectation, rang, statut, liste des affectations hors liste)
+24. // Étape C (départage) : si le coût C* de x* est prouvé optimal
+25. r[p,t] <- hachage(id_{i_p}, nom du groupe g_p, t), entier dans [1, 4096]
+26. x* <- optimum de  min  somme de r[p,t] * x[p,t]
+27.        sous  coût(x) <= C*  (et  somme hors liste <= U*  en phase 2)
+28.     (si cette résolution n'aboutit pas dans le temps imparti, x* de l'étape précédente est conservé)
+29.
+30. POUR CHAQUE (p,t) avec x*[p,t] = 1
+31.     affectation[i_p][t] <- g_p ;  rang[i_p][t] <- k_p
+32. statut <- « Optimal » si les résolutions des étapes 1/A/B ont été prouvées optimales,
+33.            sinon « Réalisable (limite de temps atteinte) »
+34. RETOURNER (affectation, rang, statut, liste des affectations hors liste, état du départage)
 ```
 
 Détails :
 
 - Chaque étape appelle HiGHS avec `mip_rel_gap = 0` : elle ne s'arrête qu'une fois l'optimalité **prouvée** (ou à la limite
   de temps, partagée entre les étapes).
+- **Départage (étape C).** Les poids $r_{p,t}$ sont calculés par une fonction de hachage (SHA-256) de l'identifiant de
+  l'étudiant, du nom du groupe et du numéro de bloc : ils ne dépendent ni de l'ordre des lignes du fichier, ni de la
+  machine. Parmi toutes les répartitions de coût optimal $C^\star$, celle qui minimise $\sum r_{p,t}\,x_{p,t}$ est
+  pratiquement unique (deux optimales ne diffèrent que par des échanges d'options, dont les poids de départage
+  coïncident avec une probabilité négligeable). Le coût reste optimal par construction : la contrainte
+  $\text{coût}(x)\le C^\star$ (à une tolérance $10^{-6}$ près) l'impose. Cette résolution est la plus coûteuse des
+  trois : la ligne « coût $\le C^\star$ » casse la structure de problème d'affectation, et HiGHS doit brancher ;
+  en pratique $0{,}4$ s pour $251$ étudiants et $1$ bloc, $1$ à $5$ s pour $400$ étudiants et $4$ blocs.
 - **Pourquoi deux phases.** Si la phase 1 a une solution, alors $U^\star=0$ et son optimum est exactement celui que
   donneraient les étapes A puis B : le résultat est identique, mais on évite de résoudre deux fois un modèle jusqu'à
   $G/N$ fois plus grand. La phase 2 n'est payée que dans le cas rare où elle est nécessaire.
@@ -283,17 +304,16 @@ options hors liste a jusqu'à $E\times G\times T$ variables et peut être nettem
 - Aucun groupe répété pour un même étudiant sur plusieurs blocs.
 - Optimalité du critère lexicographique (statut « Optimal »).
 - **Prioritaires garantis** (si une garantie est définie et faisable) : rang $\le K$ à chaque bloc.
-- **Indépendance de l'ordre** des lignes du fichier ; l'ordre ne change pas la valeur optimale.
+- **Indépendance de l'ordre** des lignes du fichier : ni la valeur optimale ni l'affectation ne changent.
+- **Reproductibilité de l'affectation** (départage prouvé optimal, section 8.1) : relancer sur les mêmes données
+  redonne la même affectation, étudiant par étudiant.
 
 **Limites**
 
-- **Plusieurs solutions optimales peuvent exister** (même coût, affectations différentes). Seule la **valeur de
-  l'objectif** est garantie identique lors d'une relance, pas l'affectation de chaque étudiant (c'est ce que vérifie le
-  script `reproduce.py` de l'archive de reproductibilité). Les raisons sont détaillées à la section 8.1.
 - Le modèle optimise le **coût global**, pas un critère individuel : avec « Rang », un étudiant peut être sacrifié.
   Utiliser « Rang au carré » ou « Exponentielle » pour s'en prémunir. Un critère « minimax » (minimiser d'abord le pire
   rang) n'est pas proposé : la formulation essayée était trop lente aux tailles usuelles (section 11).
-- Sans garantie, les priorités sont des **poids**, pas des certitudes (section 5).
+- Une garantie peut être **infaisable** ; le calcul s'arrête alors (section 5.2).
 - Pas de contraintes individuelles (« imposer / interdire un groupe »), de sous-groupes (A/B/C) ni de remarques libres :
   seuls les rangs, les capacités et les options ci-dessus entrent dans le modèle.
 - Les blocs sont **interchangeables** : le modèle ne cherche pas à mettre un groupe donné à un bloc précis (pas de
@@ -303,38 +323,28 @@ options hors liste a jusqu'à $E\times G\times T$ variables et peut être nettem
   les groupes non listés) : seule la capacité et le coût des autres comptent. Un étudiant concerné peut en pratique être
   recontacté pour choisir parmi les groupes encore disponibles.
 
-### 8.1 Pourquoi la reproductibilité parfaite n'est pas (encore) assurée
+### 8.1 Reproductibilité de l'affectation
 
-Relancer le calcul sur les mêmes données redonne toujours la même **valeur** optimale, mais pas forcément la même
-affectation étudiant par étudiant. Trois causes, qui s'ajoutent :
+Plusieurs répartitions peuvent avoir exactement le même coût (par exemple, échanger les groupes de deux étudiants qui
+les ont classés aux mêmes rangs). Sans règle supplémentaire, le solveur en retournerait une au gré de l'ordre des
+variables (donc des lignes du fichier), de sa version et de la plateforme. L'étape de **départage** (section 6, étape C)
+lève cette indétermination : à coût optimal figé, elle minimise un critère secondaire dont les coefficients sont fixés
+par hachage de l'identifiant de l'étudiant, du groupe et du bloc. Le résultat ne dépend donc plus de l'ordre du fichier,
+et l'archive de reproductibilité (`reproduce.py`) compare désormais **l'affectation elle-même**, en plus de la valeur de
+l'objectif.
 
-1. **Égalités entre solutions optimales.** Le critère ne fait pas de différence entre deux répartitions de même coût
-   (par exemple, échanger les groupes de deux étudiants qui les ont classés aux mêmes rangs). Le solveur en retourne une
-   parmi toutes les optimales, sans règle de départage explicite. Le coût est donc prouvé minimal, mais le choix
-   *entre* les optimales ne l'est pas.
-2. **Comportement du solveur.** HiGHS, comme tout solveur MILP, explore l'espace des solutions dans un ordre qui dépend de
-   l'ordre des variables et des contraintes (donc de l'ordre des lignes du fichier), de sa version et de la plateforme.
-   Sur plusieurs optimales, un changement de l'un de ces éléments peut en faire retourner une autre. Aujourd'hui, ni
-   l'ordre des étudiants ni celui des groupes n'est normalisé avant la résolution.
-3. **Limite de temps.** Si une étape s'arrête à la limite de temps (statut « Réalisable »), la solution retournée dépend
-   de la durée écoulée, donc de la machine : elle n'est pas reproductible, même pas en valeur.
+Ce qui reste hors de portée de cette garantie :
 
-L'archive de reproductibilité fait donc ce qui est garanti : elle relance le calcul et compare la **valeur de l'objectif**
-(`reproduce.py`), et elle conserve les affectations d'origine (`output/affectations.csv`) ainsi que les versions des
-bibliothèques.
+1. **Limite de temps.** Si une étape s'arrête à la limite de temps, la solution retournée dépend de la durée écoulée, donc
+   de la machine. Le journal et l'archive indiquent l'état du départage (« Optimal », « Non prouvé », « Ignoré ») ;
+   seul « Optimal » garantit l'affectation. Remède : augmenter la limite de temps.
+2. **Version du solveur.** Deux versions de HiGHS peuvent, dans des cas d'égalité stricte du critère de départage
+   (improbables mais possibles), retourner des optimales différentes. L'archive conserve les versions utilisées.
+3. **Identifiants.** Le départage repose sur l'identifiant de l'étudiant : un fichier où les numéros d'étudiant
+   changent (ou où l'identification passe du numéro au nom) donne une autre affectation de même coût.
 
-**Pistes pour une reproductibilité parfaite** (non implémentées : elles ajoutent une résolution à chaque calcul et
-demandent des vérifications de performance et de portabilité) :
-
-- une **étape de départage** après l'étape B : à coût optimal figé, minimiser un critère secondaire fixe, par exemple
-  $\sum_{p,t} r_{i_p,g_p}\,x_{p,t}$ avec des poids entiers $r_{i,g}$ pseudo-aléatoires calculés par une fonction de hachage
-  de l'identifiant de l'étudiant et du nom du groupe (graine fixe). L'optimum devient pratiquement unique et ne dépend plus
-  de l'ordre des lignes ; une unicité stricte exigerait une résolution par étudiant, dans un ordre fixe ;
-- une **mise en ordre canonique** des étudiants (par identifiant) et des groupes (par nom) avant la construction du modèle ;
-- un mode de **vérification** dans `reproduce.py` : contrôler que `affectations.csv` respecte les contraintes et
-  recalculer son coût, sans relancer le solveur, ce qui prouve la validité et l'optimalité annoncée du résultat
-  d'origine quelle que soit la machine ;
-- n'exiger la reproductibilité de l'affectation que lorsque le statut est « Optimal ».
+`reproduce.py` distingue ces cas : code de sortie $0$ (même coût, même affectation), $3$ (même coût, affectation
+différente), $1$ (coût différent), $2$ (pas de solution).
 
 ## 9. Mesures de satisfaction utilisées dans les résultats
 
@@ -383,5 +393,6 @@ Extensions naturelles, toutes exprimables dans le même cadre (ajout de contrain
 - critère **minimax** (minimiser d'abord le pire rang, puis le coût) : à reformuler, par exemple en testant chaque pire
   rang candidat comme un problème de faisabilité, la formulation directe étant trop lente ;
 - pénalité spécifique, ou préférences ordonnées, pour les groupes hors liste ;
-- reproductibilité exacte de l'affectation : départage déterministe des solutions optimales, ordre canonique et
-  vérification indépendante du solveur (section 8.1).
+- un mode de **vérification sans solveur** dans `reproduce.py` : contrôler que `affectations.csv` respecte les
+  contraintes et recalculer son coût, ce qui prouve la validité du résultat d'origine quelle que soit la machine ;
+- réexposer la **pondération** (section 5.1) si une préférence « forte mais non garantie » s'avère utile.

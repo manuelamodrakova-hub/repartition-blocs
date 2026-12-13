@@ -46,6 +46,7 @@ def build_excel(run: RunData, path: str | Path) -> None:
 
     # ------------------------------------------------------------------ vue étudiants
     ws = wb.active
+    assert ws is not None                        # un classeur neuf a toujours une feuille active
     ws.title = "Vue étudiants"
     info_cols = run.info_columns
     header = ["Étudiant"] + info_cols
@@ -60,15 +61,15 @@ def build_excel(run: RunData, path: str | Path) -> None:
         c.border = BORDER
         c.alignment = Alignment(wrap_text=True, vertical="center")
     for i, s in enumerate(run.students):
-        row = [s.id] + [s.info.get(c, "") for c in info_cols]
-        row.append("Oui" if run.is_priority(s) else "")
+        values: list[object] = [s.id, *(s.info.get(c, "") for c in info_cols)]
+        values.append("Oui" if run.is_priority(s) else "")
         ranks = []
         for t in range(T):
             g, r = run.result.assignment[i][t], run.result.rank[i][t]
-            row += [names[g], r]
+            values += [names[g], r]
             ranks.append(r)
-        row.append(round(sum(ranks) / len(ranks), 2))
-        ws.append(row)
+        values.append(round(sum(ranks) / len(ranks), 2))
+        ws.append(values)
         if run.is_priority(s):
             for c in ws[ws.max_row]:
                 c.fill = PRIO_FILL

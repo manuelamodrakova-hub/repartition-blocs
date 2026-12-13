@@ -1,12 +1,13 @@
-"""Composants réutilisables : barre d'étapes, page de base, bandeau, zone de dépôt."""
+"""Composants réutilisables : barre d'étapes, page de base, bandeau, zone de dépôt, section repliable."""
 from __future__ import annotations
 
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget, QScrollArea)
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget,
+                               QScrollArea)
 
-STEPS = ["Configuration", "Choix", "Données étudiantes", "Priorités", "Répartition"]
+STEPS = ["Configuration", "Données étudiantes", "Répartition"]
 
 
 class StepBar(QFrame):
@@ -45,7 +46,7 @@ class Banner(QLabel):
     def __init__(self, text: str = "", kind: str = "info"):
         super().__init__()
         self.setWordWrap(True)
-        self.setTextFormat(Qt.RichText)
+        self.setTextFormat(Qt.TextFormat.RichText)
         self.set(text, kind)
 
     def set(self, text: str, kind: str = "info") -> None:
@@ -63,6 +64,40 @@ def card() -> tuple[QFrame, QVBoxLayout]:
     lay.setContentsMargins(18, 16, 18, 16)
     lay.setSpacing(10)
     return f, lay
+
+
+class Collapsible(QWidget):
+    """Section repliable : un titre cliquable (flèche) et un contenu masqué par défaut."""
+    toggled = Signal(bool)
+
+    def __init__(self, title: str, content: QWidget, expanded: bool = False):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.button = QToolButton()
+        self.button.setObjectName("collapsible")
+        self.button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.button.setCheckable(True)
+        self.button.setText(title)
+        self.button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.content = content
+        lay.addWidget(self.button)
+        lay.addWidget(content)
+        self.button.toggled.connect(self.set_expanded)
+        self.set_expanded(expanded)
+
+    @property
+    def expanded(self) -> bool:
+        return self.button.isChecked()
+
+    def set_expanded(self, on: bool) -> None:
+        if self.button.isChecked() != on:
+            self.button.setChecked(on)          # déclenche à nouveau cette méthode
+            return
+        self.button.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+        self.content.setVisible(on)
+        self.toggled.emit(on)
 
 
 class Page(QWidget):
@@ -92,7 +127,7 @@ class Page(QWidget):
         self.body.setSpacing(12)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(body)
         scroll.setStyleSheet("QScrollArea { background: transparent; }")
         outer.addWidget(scroll, 1)
@@ -126,7 +161,7 @@ class DropZone(QLabel):
         super().__init__(self.TEXT)
         self.extensions = extensions
         self.setObjectName("dropzone")
-        self.setAlignment(Qt.AlignCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setAcceptDrops(True)
         self.setMinimumHeight(110)
 

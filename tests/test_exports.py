@@ -1,3 +1,4 @@
+import hashlib
 import json
 import random
 import subprocess
@@ -5,24 +6,25 @@ import sys
 import zipfile
 
 import openpyxl
+import pytest
 
 from repartition import pipeline
 from repartition.config import Config, Group, Priorities
 from repartition.export_excel import build_excel
-from repartition.repro_zip import build_zip
+from repartition.repro_zip import build_zip, load_zip
 from repartition.validation import Student
 
 
-def make_run(n=30, n_blocs=2, n_prefs=4, prio=("S0", "S1"), source=None):
+def make_run(n=30, n_blocs=2, n_prefs=4, prio=("S0", "S1"), source=None, seed=7):
     groups = [Group(f"Groupe {i}", 10) for i in range(5)]
     cfg = Config(n_blocs=n_blocs, n_prefs=n_prefs, groups=groups, cost_function="Rang au carré",
                  bloc_labels=["Rotation 1", ""], bloc_starts=["2027-02-22", ""], bloc_ends=["2027-03-19", ""])
-    rnd = random.Random(7)
+    rnd = random.Random(seed)
     studs = [Student(f"Nom{i} Prénom{i}", {"Nom": f"Nom{i}", "Prénom": f"Prénom{i}"},
-                     rnd.sample(cfg.group_names, n_prefs)) for i in range(n)]
-    studs[0] = Student("S0", {"Nom": "Nom0", "Prénom": "Prénom0"}, studs[0].prefs)
-    studs[1] = Student("S1", {"Nom": "Nom1", "Prénom": "Prénom1"}, studs[1].prefs)
-    run = pipeline.run(cfg, studs, Priorities(weights={k: 3.0 for k in prio}), source_file=source or "")
+                     rnd.sample(cfg.group_names, n_prefs), name=f"Nom{i} Prénom{i}") for i in range(n)]
+    studs[0] = Student("S0", {"Nom": "Nom0", "Prénom": "Prénom0"}, studs[0].prefs, name="Nom0 Prénom0")
+    studs[1] = Student("S1", {"Nom": "Nom1", "Prénom": "Prénom1"}, studs[1].prefs, name="Nom1 Prénom1")
+    run = pipeline.run(cfg, studs, Priorities(students=list(prio), guarantee_rank=2), source_file=source or "")
     assert run.result.ok
     return run
 
@@ -47,7 +49,7 @@ def test_excel_has_exactly_two_sheets_with_expected_content(tmp_path):
     # vue groupes : tous les étudiants apparaissent une fois par bloc
     wg = wb["Vue groupes-blocs"]
     seen = [c.value for row in wg.iter_rows() for c in row if isinstance(c.value, str) and c.value.startswith("Nom")]
-    assert len(seen) == 28 * 2 - 0 or len(seen) >= 28 * 2   # S0 et S1 sont nommés « S… »
+    assert len(seen) >= 28 * 2   # S0 et S1 sont nommés « S… »
     titles = [c.value for row in wg.iter_rows(max_col=1) for c in row if c.value and str(c.value).startswith(("Rotation", "Bloc"))]
     assert titles == ["Rotation 1 (22.02.2027 – 19.03.2027)", "Bloc 2"]
 
@@ -68,41 +70,91 @@ def test_zip_contents_and_checksums(tmp_path):
             assert needed in names, needed
         meta = json.loads(zf.read("config.json"))
         assert meta["config"]["n_blocs"] == 2 and meta["result"]["status"] == "Optimal"
-        assert meta["priorities"]["weights"] == {"S0": 3.0, "S1": 3.0}
-        import hashlib
+        assert meta["priorities"] == {"students": ["S0", "S1"], "guarantee_rank": 2}
+        assert meta["result"]["tie_break"] == "Optimal"
+        assert zf.read("input/priorites.csv").decode().splitlines() == ["id", "S0", "S1"]
+        assert zf.read("output/affectations.csv").decode().splitlines()[0] == "id,bloc,groupe,rang,prioritaire"
+        assert "Départage déterministe : Optimal" in zf.read("README_REPRODUCTIBILITE.md").decode("utf-8")
         for line in zf.read("checksums.sha256").decode().splitlines():
             h, n = line.split("  ", 1)
             assert hashlib.sha256(zf.read(n)).hexdigest() == h
 
 
-def test_reproduce_script_runs_and_matches(tmp_path):
-    run = make_run()
+def _reproduce(tmp_path, run):
     z = tmp_path / "repro.zip"
     build_zip(run, z)
     out = tmp_path / "unz"
     with zipfile.ZipFile(z) as zf:
         zf.extractall(out)
-    proc = subprocess.run([sys.executable, str(out / "code" / "reproduce.py")], capture_output=True,
+    return out
+
+
+def _run_script(out):
+    return subprocess.run([sys.executable, str(out / "code" / "reproduce.py")], capture_output=True,
                           text=True, encoding="utf-8", cwd=str(out))
+
+
+def test_reproduce_script_matches_objective_and_assignment(tmp_path):
+    out = _reproduce(tmp_path, make_run())
+    proc = _run_script(out)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "OK : même valeur optimale" in proc.stdout
+    assert "OK : même valeur optimale" in proc.stdout and "affectation identique" in proc.stdout
     assert (out / "output" / "affectations_reproduites.csv").exists()
 
 
 def test_reproduce_detects_tampering(tmp_path):
-    run = make_run()
-    z = tmp_path / "repro.zip"
-    build_zip(run, z)
-    out = tmp_path / "unz"
-    with zipfile.ZipFile(z) as zf:
-        zf.extractall(out)
+    out = _reproduce(tmp_path, make_run())
     cfgp = out / "config.json"
     meta = json.loads(cfgp.read_text(encoding="utf-8"))
     meta["result"]["objective"] += 5
     cfgp.write_text(json.dumps(meta), encoding="utf-8")
-    proc = subprocess.run([sys.executable, str(out / "code" / "reproduce.py")], capture_output=True,
-                          text=True, encoding="utf-8", cwd=str(out))
+    proc = _run_script(out)
     assert proc.returncode == 1 and "DIFFÉRENCE" in proc.stdout
+
+
+def test_reproduce_reports_a_different_assignment_with_same_cost(tmp_path):
+    out = _reproduce(tmp_path, make_run())
+    aff = out / "output" / "affectations.csv"
+    lines = aff.read_text(encoding="utf-8").splitlines()
+    # on échange les groupes de deux lignes : même coût annoncé, affectation différente
+    a, b = lines[1].split(","), lines[2].split(",")
+    a[2], b[2] = b[2], a[2]
+    lines[1], lines[2] = ",".join(a), ",".join(b)
+    aff.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    proc = _run_script(out)
+    assert proc.returncode == 3 and "diffèrent" in proc.stdout
+
+
+def test_load_zip_restores_config_priorities_and_source(tmp_path):
+    src = tmp_path / "preferences.xlsx"
+    src.write_bytes(b"fake-excel")
+    run = make_run(source=str(src))
+    z = tmp_path / "repro.zip"
+    build_zip(run, z)
+    a = load_zip(z)
+    assert a.cfg.to_dict() == run.cfg.to_dict() and a.priorities == run.priorities
+    assert a.source_name == "preferences.xlsx" and a.source_bytes == b"fake-excel"
+    # sans fichier source : le CSV normalisé en tient lieu
+    a2 = load_zip(_zip_without_source(tmp_path, make_run()))
+    assert a2.source_name == "preferences_normalisees.csv" and b"choix_1" in a2.source_bytes
+
+
+def _zip_without_source(tmp_path, run):
+    z = tmp_path / "nosrc.zip"
+    build_zip(run, z)
+    return z
+
+
+def test_load_zip_rejects_invalid_archives(tmp_path):
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"nope")
+    with pytest.raises(ValueError, match="ZIP"):
+        load_zip(bad)
+    other = tmp_path / "other.zip"
+    with zipfile.ZipFile(other, "w") as zf:
+        zf.writestr("hello.txt", "x")
+    with pytest.raises(ValueError, match="config.json"):
+        load_zip(other)
 
 
 def test_excel_never_contains_formulas(tmp_path):
@@ -111,7 +163,7 @@ def test_excel_never_contains_formulas(tmp_path):
     cfg = Config(n_blocs=1, n_prefs=2, groups=groups)
     studs = [Student("=1+1", {"Nom": "=cmd|' /C calc'!A0"}, cfg.group_names),
              Student("Normal", {"Nom": "Dupont"}, cfg.group_names[::-1])]
-    run = pipeline.run(cfg, studs, Priorities(weights={"=1+1": 3.0}))
+    run = pipeline.run(cfg, studs, Priorities(students=["=1+1"], guarantee_rank=2))
     p = tmp_path / "r.xlsx"
     build_excel(run, p)
     wb = openpyxl.load_workbook(p)                       # data_only=False : les formules seraient visibles

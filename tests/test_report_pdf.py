@@ -16,7 +16,7 @@ def make_run(n_blocs, prio):
                  bloc_starts=["2026-01-05"] * 3, bloc_ends=["2026-02-01"] * 3)
     rnd = random.Random(1)
     studs = [Student(f"S{i}", {}, rnd.sample(names, 5)) for i in range(40)]
-    pr = Priorities(weights={f"S{i}": 3.0 for i in range(5)} if prio else {})
+    pr = Priorities(students=[f"S{i}" for i in range(5)] if prio else [], guarantee_rank=3)
     return pipeline.run(cfg, studs, pr)
 
 

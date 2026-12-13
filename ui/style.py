@@ -32,10 +32,9 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox, QPlainTextEdit, QText
     background: white; border: 1px solid {BORDER}; border-radius: 5px; padding: 4px 6px; }}
 QTableWidget {{ background: white; border: 1px solid {BORDER}; gridline-color: #e8ecf1; }}
 QHeaderView::section {{ background: #eaf1fb; border: none; border-bottom: 1px solid {BORDER}; padding: 6px; font-weight: 600; }}
-QTabWidget::pane {{ border: 1px solid {BORDER}; border-radius: 6px; background: white; top: -1px; }}
-QTabBar::tab {{ padding: 8px 20px; background: #e9edf3; border: 1px solid {BORDER}; border-bottom: none;
-    border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 2px; }}
-QTabBar::tab:selected {{ background: white; color: {BLUE}; font-weight: 600; }}
+QListWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 5px; }}
+QToolButton#collapsible {{ border: none; background: transparent; color: {BLUE}; font-weight: 600; padding: 4px 2px; }}
+QToolButton#collapsible:hover {{ text-decoration: underline; }}
 QLabel#bannerOk {{ background: #e8f6ea; border: 1px solid #a9d9b0; border-radius: 6px; padding: 10px; color: #14532d; }}
 QLabel#bannerWarn {{ background: #fff6e0; border: 1px solid #f0cf82; border-radius: 6px; padding: 10px; color: #6b4a00; }}
 QLabel#bannerBad {{ background: #fdeceb; border: 1px solid #f2b8b5; border-radius: 6px; padding: 10px; color: #7f1d1d; }}

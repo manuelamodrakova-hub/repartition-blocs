@@ -18,8 +18,9 @@ a = Analysis(
     ["app.py"],
     pathex=["."],
     binaries=[],
-    # solver.py est copié dans l'archive de reproductibilité : il doit exister en tant que fichier
-    datas=[("repartition/solver.py", "repartition")],
+    # solver.py est copié dans l'archive de reproductibilité : il doit exister en tant que fichier ;
+    # le guide d'utilisation est affiché depuis l'écran d'accueil
+    datas=[("repartition/solver.py", "repartition"), ("docs/GUIDE_UTILISATEUR.md", "docs")],
     hiddenimports=hidden,
     excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "pytest", "scipy"] + exclude_qt,
     noarchive=False,
@@ -50,5 +51,5 @@ coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="Repartiti
 if sys.platform == "darwin":                       # paquet .app pour macOS
     app = BUNDLE(coll, name="RepartitionBlocs.app", icon=None,
                  bundle_identifier="ch.repartition.blocs",
-                 info_plist={"CFBundleName": "Répartition de blocs", "CFBundleShortVersionString": "0.1.0",
+                 info_plist={"CFBundleName": "Répartition de blocs", "CFBundleShortVersionString": "0.2.0",
                              "NSHighResolutionCapable": True})
