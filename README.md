@@ -7,8 +7,9 @@ n'existe pas, et le même résultat est retrouvé à chaque relance.
 
 > Suivi du développement : [PROGRESS.md](PROGRESS.md).
 >
-> Documentation : [guide d'utilisation](docs/GUIDE_UTILISATEUR.md) · [fonctionnalités](docs/FONCTIONNALITES.md) ·
-> [algorithme](docs/ALGORITHME.md).
+> Documentation : [guide d'utilisation](docs/GUIDE_UTILISATEUR.md) ([PDF](docs/GUIDE_UTILISATEUR.pdf)) ·
+> [fonctionnalités](docs/FONCTIONNALITES.md) · [algorithme](docs/ALGORITHME.md).
+> Le PDF se régénère avec `uv run --with reportlab python docs/build_guide_pdf.py`.
 
 ## Utilisation (3 étapes)
 

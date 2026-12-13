@@ -2,7 +2,8 @@
 
 Référence complète des fonctionnalités, des formats de fichiers et de l'architecture. Autres documents :
 
-- [GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md) — mode d'emploi pas à pas (aussi affiché dans l'application) ;
+- [GUIDE_UTILISATEUR.md](GUIDE_UTILISATEUR.md) — mode d'emploi pas à pas (aussi affiché dans l'application ; version
+  PDF : [GUIDE_UTILISATEUR.pdf](GUIDE_UTILISATEUR.pdf), produite par `build_guide_pdf.py`) ;
 - [ALGORITHME.md](ALGORITHME.md) — le modèle d'optimisation expliqué ;
 - [../README.md](../README.md) — installation, construction des paquets Windows / macOS.
 
