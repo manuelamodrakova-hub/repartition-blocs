@@ -72,7 +72,9 @@ Quand la configuration est invalide, le bouton *Continuer* reste bloqué et le m
 
 ### Préparer le fichier
 
-Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). Une ligne par étudiant, avec :
+Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.xlsx`). **La première ligne contient
+les en-têtes des colonnes ; les réponses commencent à la deuxième ligne** (pas de titre ni de ligne vide au-dessus des
+en-têtes). Dans un classeur Excel, seule la **première feuille** est lue. Une ligne par étudiant, avec :
 
 - une colonne **Numéro d'étudiant** (en-têtes reconnus : « Numéro d'étudiant », « N° étudiant », « ID »,
   « Matricule », « Student ID »…). À défaut, les colonnes **Nom** et **Prénom** identifient l'étudiant, mais deux
@@ -85,9 +87,12 @@ Formats acceptés : **`.xlsx`** et **`.csv`** (pas `.xls` : enregistrez-le en `.
 
 L'adresse e-mail n'est jamais utilisée pour identifier un étudiant (elle est simplement recopiée dans les exports).
 
+Les réponses peuvent être des **noms de groupes** ou des **numéros de groupes** : elles doivent simplement
+correspondre exactement aux noms donnés aux groupes à l'étape 1 (si le formulaire demande des numéros, nommez les
+groupes `1`, `2`, … dans la configuration). Les autres colonnes (adresse, téléphone, remarques…) sont ignorées.
+
 Le bouton **Télécharger un modèle Excel…** crée un fichier prêt à remplir (en-têtes corrects, ligne d'exemple, et
-feuille des groupes autorisés). Les lignes d'en-tête peuvent être précédées de quelques lignes vides ; la première
-feuille contenant des colonnes « Choix » est utilisée.
+feuille des groupes autorisés).
 
 ### Charger le fichier
 
@@ -183,6 +188,7 @@ redonne donc la même affectation, étudiant par étudiant.
 | **Infaisable** après le calcul | Rare sans étudiants prioritaires : places insuffisantes, ou plus de blocs que de groupes. | Augmenter des places ou réduire le nombre de blocs. |
 | **Infaisable** avec des étudiants prioritaires | Trop de prioritaires veulent le même groupe : le message nomme les groupes surdemandés. | Augmenter le rang garanti, retirer des prioritaires, ou augmenter des places. |
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
+| « Aucune colonne « Choix 1 » … sur la première ligne » | Les en-têtes ne sont pas sur la première ligne (titre ou ligne vide au-dessus), ou ne contiennent pas « Choix k ». | Supprimer les lignes au-dessus des en-têtes ; vérifier les en-têtes. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
 | « Étudiant présent plusieurs fois… aucune colonne horodatage » | Doublons d'étudiants impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cliquer *Ignorer les choix en double*. |

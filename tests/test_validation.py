@@ -175,19 +175,55 @@ def test_capacity_too_small(tmp_path):
     assert not r.ok and any("Capacité totale insuffisante" in e.message for e in r.errors)
 
 
-def test_blank_rows_ignored_and_header_not_on_first_row(tmp_path):
+def test_blank_rows_are_ignored(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.append(["Réponses du formulaire"])
-    ws.append([])
     ws.append(H)
     ws.append(["A", "B", "ORL", "Chirurgie", "Pédiatrie"])
     ws.append([None] * 5)
+    ws.append(["C", "D", "ORL", "Chirurgie", "Pédiatrie"])
     p = tmp_path / "x.xlsx"
     wb.save(p)
     r = validate(p, CFG)
-    assert r.ok and len(r.students) == 1
-    assert r.students[0].id == "A B"
+    assert r.ok and [s.id for s in r.students] == ["A B", "C D"]
+
+
+def test_header_must_be_on_the_first_row(tmp_path):
+    # un titre au-dessus des en-têtes : le fichier est refusé avec le motif, pas deviné
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Réponses du formulaire"])
+    ws.append(H)
+    ws.append(["A", "B", "ORL", "Chirurgie", "Pédiatrie"])
+    p = tmp_path / "x.xlsx"
+    wb.save(p)
+    r = validate(p, CFG)
+    assert not r.ok and "première ligne" in r.errors[0].message and r.errors[0].row == 1
+
+
+def test_only_the_first_sheet_is_read(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Préférences"
+    ws.append(H)
+    ws.append(["A", "B", "ORL", "Chirurgie", "Pédiatrie"])
+    other = wb.create_sheet("Groupes autorisés")
+    other.append(["Groupe", "Capacité"])
+    p = tmp_path / "x.xlsx"
+    wb.save(p)
+    r = validate(p, CFG)
+    assert r.ok and r.sheet == "Préférences"
+
+
+def test_numeric_answers_and_numeric_student_numbers(tmp_path):
+    # export de formulaire : les choix sont des numéros de groupe (entiers), un numéro de téléphone est présent
+    cfg = Config(n_blocs=1, n_prefs=3, groups=[Group(str(i), 10) for i in range(1, 6)])
+    hdr = ["Horodateur", "Numéro d'étudiant", "Nom", "Prénom ", "Numéro de téléphone", "Choix 1", "Choix 2", "Choix 3"]
+    rows = [[datetime(2026, 11, 16, 12, 11), 20000001, "A", "B", "0790000000", 2, 5, 1],
+            [datetime(2026, 11, 16, 12, 12), 20000002, "C", "D", "0791111111", 3, 1, 4]]
+    r = validate(make_xlsx(tmp_path, hdr, rows), cfg)
+    assert r.ok and r.choice_columns == ["Choix 1", "Choix 2", "Choix 3"]
+    assert [s.id for s in r.students] == ["20000001", "20000002"] and r.students[0].prefs == ["2", "5", "1"]
 
 
 def test_csv_input(tmp_path):
