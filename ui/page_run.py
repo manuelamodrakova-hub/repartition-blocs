@@ -16,7 +16,7 @@ from repartition.pipeline import RunData
 from repartition.solver import CANCELLED, Cancel
 from .priorities_panel import PrioritiesPanel
 from .state import AppState
-from .widgets import Banner, Collapsible, Page, card
+from .widgets import Banner, Collapsible, Page, card, esc
 
 
 class Worker(QObject):
@@ -139,10 +139,11 @@ class RunPage(Page):
         prio = self.prio_panel.priorities()
         blocs = ""
         if c.n_blocs > 1:
-            blocs = f"<br>{c.n_blocs} blocs :" + "".join(f"<br>&nbsp;&nbsp;• {c.bloc_title(t)}" for t in range(c.n_blocs))
+            blocs = f"<br>{c.n_blocs} blocs :" + "".join(f"<br>&nbsp;&nbsp;• {esc(c.bloc_title(t))}"
+                                                        for t in range(c.n_blocs))
         self.summary.setText(
-            f"<b>{c.title}</b><br>{n} étudiants — {len(c.groups)} groupes ({sum(c.capacities)} places"
-            f"{' par bloc' if c.n_blocs > 1 else ''}) — {c.n_prefs} préférences — coût « {c.cost_function} »{blocs}"
+            f"<b>{esc(c.title)}</b><br>{n} étudiants — {len(c.groups)} groupes ({sum(c.capacities)} places"
+            f"{' par bloc' if c.n_blocs > 1 else ''}) — {c.n_prefs} préférences — coût « {esc(c.cost_function)} »{blocs}"
             + (f"<br>{len(prio.students)} étudiant(s) prioritaire(s), rang garanti ≤ {prio.guarantee_rank}"
                if prio.students else ""))
 
@@ -207,7 +208,7 @@ class RunPage(Page):
     def finish(self, out):
         if isinstance(out, Exception):
             self.logbox.appendPlainText(f"ERREUR INATTENDUE : {out}\n{getattr(out, 'details', '')}")
-            self.result_banner.set(f"❌ <b>Erreur inattendue</b> : {out}", "bad")
+            self.result_banner.set(f"❌ <b>Erreur inattendue</b> : {esc(out)}", "bad")
             return
         self.state.run = out
         if self.state.notice:
@@ -218,12 +219,15 @@ class RunPage(Page):
             self.result_banner.set("Calcul annulé. Aucun résultat n'a été conservé.", "info")
             return
         if not r.ok:
-            self.result_banner.set(f"❌ <b>{r.status}</b><br>{r.message}", "bad")
+            self.result_banner.set(f"❌ <b>{esc(r.status)}</b><br>{esc(r.message)}", "bad")
             return
         s = stats.compute(out)
         k = s["kpi"]
         status = "solution optimale" if r.status == "Optimal" else r.status
-        head = f"<b>Répartition terminée</b> — {status}, calculée en {r.runtime:.2f} s."
+        head = f"<b>Répartition terminée</b> — {esc(status)}, calculée en {r.runtime:.2f} s."
+        if r.tie_break and r.tie_break != "Optimal":
+            head += (" Départage non prouvé (limite de temps) : une autre répartition de même coût pourrait être "
+                     "retenue à la relance.")
         if r.off_list:
             self.result_banner.set("⚠ " + head + "<br>" + self.off_list_text(out), "warn")
         else:
@@ -250,8 +254,8 @@ class RunPage(Page):
     def off_list_text(run, limit: int = 8) -> str:
         """Explication des affectations hors préférences, avec les étudiants concernés."""
         cfg, r = run.cfg, run.result
-        who = [f"{run.students[i].label} ({cfg.bloc_label(t) + ' : ' if cfg.n_blocs > 1 else ''}"
-               f"{cfg.group_names[r.assignment[i][t]]})" for i, t in r.off_list]
+        who = [f"{esc(run.students[i].label)} ({esc(cfg.bloc_label(t)) + ' : ' if cfg.n_blocs > 1 else ''}"
+               f"{esc(cfg.group_names[r.assignment[i][t]])})" for i, t in r.off_list]
         more = f" … et {len(who) - limit} autre(s)" if len(who) > limit else ""
         return (f"<b>{len(who)} affectation(s) hors des préférences.</b> Aucune répartition ne permettait de placer "
                 f"tout le monde dans ses choix ; ce nombre est le minimum possible. Étudiants concernés : "
@@ -295,7 +299,7 @@ class RunPage(Page):
             return
         try:
             fn(path)
-            self.saved.set(f"Enregistré : {path}", "ok")
+            self.saved.set(f"Enregistré : {esc(path)}", "ok")
         except PermissionError:
             QMessageBox.warning(self, "Enregistrement impossible",
                                 "Le fichier est ouvert dans un autre programme (ex. Excel). Fermez-le et réessayez.")

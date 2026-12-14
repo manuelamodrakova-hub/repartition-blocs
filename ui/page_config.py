@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFormLay
 from repartition.config import Config, Group, MAX_BLOCS, MAX_PREFS
 from repartition.solver import COST_FUNCTIONS
 from .state import AppState, save_last_config, save_preset
-from .widgets import Banner, Collapsible, Page
+from .widgets import Banner, Collapsible, Page, esc
 
 NO_DATE = QDate(2000, 1, 1)
 
@@ -234,16 +234,17 @@ class ConfigPage(Page):
         self.table.blockSignals(False)
         for g in cfg.groups:
             self._add_group(g.name, g.capacity)
-        self.spin_blocs.setValue(cfg.n_blocs)
-        self.chk_multi.setChecked(cfg.n_blocs > 1)
+        n_blocs = min(max(cfg.n_blocs, 1), MAX_BLOCS)            # la valeur peut venir d'un JSON : jamais plus de widgets
+        self.spin_blocs.setValue(n_blocs)
+        self.chk_multi.setChecked(n_blocs > 1)
         self._apply_mode()
         self.spin_prefs.setValue(cfg.n_prefs)
         self.edit_title.setText(cfg.title)
         self.combo_cost.setCurrentText(cfg.cost_function)
         self.spin_time.setValue(cfg.time_limit)
-        self._rebuild_blocs(cfg.n_blocs, cfg.bloc_labels, cfg.bloc_starts, cfg.bloc_ends)
+        self._rebuild_blocs(n_blocs, cfg.bloc_labels, cfg.bloc_starts, cfg.bloc_ends)
         default = Config()
-        self.advanced.set_expanded(cfg.n_blocs > 1 or cfg.cost_function != default.cost_function
+        self.advanced.set_expanded(n_blocs > 1 or cfg.cost_function != default.cost_function
                                    or cfg.time_limit != default.time_limit)
         self.saved.set("", "ok")
         self._loading = False
@@ -282,7 +283,7 @@ class ConfigPage(Page):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Préréglage", f"Impossible d'enregistrer le préréglage : {e}")
             return
-        self.saved.set(f"Préréglage « {used} » enregistré : il apparaît sur l'écran d'accueil.", "ok")
+        self.saved.set(f"Préréglage « {esc(used)} » enregistré : il apparaît sur l'écran d'accueil.", "ok")
 
     def _example(self):
         self.load_from_cfg(Config.example())

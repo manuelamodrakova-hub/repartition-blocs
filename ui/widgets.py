@@ -1,6 +1,7 @@
 """Composants réutilisables : barre d'étapes, page de base, bandeau, zone de dépôt, section repliable."""
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -40,8 +41,13 @@ class StepBar(QFrame):
             lab.style().polish(lab)
 
 
+def esc(s) -> str:
+    """Texte venant de l'utilisateur ou d'un fichier, à insérer dans un libellé en texte riche : balises neutralisées."""
+    return html.escape(str(s))
+
+
 class Banner(QLabel):
-    """Bandeau d'information (kind : ok | warn | bad | info)."""
+    """Bandeau d'information (kind : ok | warn | bad | info). Texte riche : passer les chaînes externes par `esc`."""
 
     def __init__(self, text: str = "", kind: str = "info"):
         super().__init__()

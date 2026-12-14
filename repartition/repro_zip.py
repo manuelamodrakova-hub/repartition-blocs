@@ -17,6 +17,11 @@ from .export_excel import build_excel
 from .pipeline import RunData
 
 NORMALISED_CSV = "input/preferences_normalisees.csv"
+CSV_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")     # un tableur y verrait une formule (injection CSV)
+MAX_ENTRIES = 1000                    # une archive produite ici en compte une quinzaine
+MAX_CONFIG_BYTES = 2 * 1024 ** 2
+MAX_SOURCE_BYTES = 50 * 1024 ** 2
+_RESERVED = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {f"lpt{i}" for i in range(1, 10)}
 
 REPRODUCE_PY = '''\
 """Relance l'optimisation à partir des fichiers de cette archive et compare avec le résultat d'origine.
@@ -38,6 +43,19 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import solver  # noqa: E402  (copie exacte du solveur utilisé)
 
+FORMULA_STARTS = ("=", "+", "-", "@", "\\t", "\\r")
+
+
+def unprotect(s):
+    """Les CSV de l'archive préfixent d'une apostrophe tout champ qu'un tableur lirait comme une formule."""
+    return s[1:] if s[:1] == "'" and s[1:2] in FORMULA_STARTS else s
+
+
+def protect(s):
+    s = str(s)
+    return "'" + s if s[:1] in FORMULA_STARTS else s
+
+
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 groups = [g["name"] for g in cfg["config"]["groups"]]
 caps = [g["capacity"] for g in cfg["config"]["groups"]]
@@ -46,8 +64,8 @@ n_prefs = cfg["config"]["n_prefs"]
 ids, prefs = [], []
 with open(ROOT / "input" / "preferences_normalisees.csv", encoding="utf-8", newline="") as f:
     for row in csv.DictReader(f):
-        ids.append(row["id"])
-        prefs.append([row[f"choix_{k}"] for k in range(1, n_prefs + 1)])
+        ids.append(unprotect(row["id"]))
+        prefs.append([unprotect(row[f"choix_{k}"]) for k in range(1, n_prefs + 1)])
 priority = set(cfg["priorities"].get("students", []))
 guaranteed = [k for k, i in enumerate(ids) if i in priority]
 res = solver.solve(groups, caps, cfg["config"]["n_blocs"], prefs, None,
@@ -66,7 +84,7 @@ with open(out, "w", encoding="utf-8", newline="") as f:
     w.writerow(["id", "bloc", "groupe", "rang"])
     for i, sid in enumerate(ids):
         for t, g in enumerate(res.assignment[i]):
-            w.writerow([sid, t + 1, groups[g], res.rank[i][t]])
+            w.writerow([protect(sid), t + 1, protect(groups[g]), res.rank[i][t]])
 if expected is None or abs(res.objective - expected) >= 1e-6:
     print("DIFFÉRENCE : la valeur de l'objectif n'est pas identique.")
     sys.exit(1)
@@ -74,7 +92,7 @@ print("OK : même valeur optimale que lors de la répartition d'origine.")
 original = {}
 with open(ROOT / "output" / "affectations.csv", encoding="utf-8", newline="") as f:
     for row in csv.DictReader(f):
-        original[(row["id"], int(row["bloc"]))] = row["groupe"]
+        original[(unprotect(row["id"]), int(row["bloc"]))] = unprotect(row["groupe"])
 diff = sum(1 for i, sid in enumerate(ids) for t, g in enumerate(res.assignment[i])
            if original.get((sid, t + 1)) != groups[g])
 if diff == 0:
@@ -90,11 +108,19 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _csv_field(v) -> str:
+    """Un champ qui commence par =, +, -, @, tabulation ou retour chariot serait exécuté comme une formule par un
+    tableur ouvrant le CSV (un étudiant peut taper n'importe quoi dans le formulaire) : il est préfixé d'une
+    apostrophe, que `reproduce.py` retire (`unprotect`) avant de relancer le calcul."""
+    s = str(v)
+    return "'" + s if s[:1] in CSV_FORMULA_STARTS else s
+
+
 def _csv_bytes(header: list[str], rows: list[list]) -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(header)
-    w.writerows(rows)
+    w.writerows([_csv_field(v) for v in row] for row in rows)
     return buf.getvalue().encode("utf-8")
 
 
@@ -189,9 +215,14 @@ def _readme(meta: dict, run: RunData, names: list[str]) -> str:
         "## Rouvrir dans l'application", "",
         "Sur l'écran d'accueil, « Ouvrir une archive ZIP… » recharge la configuration, les priorités et le "
         "fichier source de cette archive.", "",
-        "## Données personnelles", "",
-        "Cette archive contient les préférences et les noms des étudiants : ne la partagez qu'avec les "
-        "personnes autorisées.", ""]
+        "## Données personnelles et confiance", "",
+        "Cette archive contient le fichier source tel qu'il a été déposé (toutes ses colonnes, feuilles et "
+        "propriétés du document), les préférences et les noms des étudiants : ne la partagez qu'avec les "
+        "personnes autorisées.", "",
+        "`code/reproduce.py` est un script Python : ne l'exécutez que si l'archive vient d'une personne de "
+        "confiance. L'application elle-même n'exécute jamais le contenu d'une archive. Dans les CSV, un champ "
+        "qui commence par `=`, `+`, `-` ou `@` est précédé d'une apostrophe pour qu'un tableur ne le prenne pas "
+        "pour une formule.", ""]
     return "\n".join(lines)
 
 
@@ -207,10 +238,22 @@ class Archive:
 
 
 def _is_bare_name(name: str) -> bool:
-    """Vrai si `name` est un simple nom de fichier : ni séparateur, ni « .. », ni chemin absolu. Le nom vient de
-    l'archive elle-même et sert à écrire le fichier source dans un dossier de l'application ; il ne doit jamais
-    pouvoir en sortir."""
-    return name not in ("", ".", "..") and "/" not in name and "\\" not in name and Path(name).name == name
+    """Vrai si `name` est un simple nom de fichier : ni séparateur, ni « .. », ni chemin absolu, ni « : » (lecteur
+    ou flux NTFS), ni nom de périphérique Windows (CON, AUX, COM1…). Le nom vient de l'archive elle-même et sert à
+    écrire le fichier source dans un dossier de l'application ; il ne doit jamais pouvoir en sortir."""
+    if name in ("", ".", "..") or any(c in name for c in "/\\:") or Path(name).name != name:
+        return False
+    return name.split(".")[0].casefold() not in _RESERVED
+
+
+def _read(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
+    """Lit une entrée après avoir vérifié sa taille annoncée (`zipfile` ne rend jamais plus que cette taille) :
+    une archive minuscule ne doit pas pouvoir remplir la mémoire ou le disque."""
+    size = z.getinfo(name).file_size
+    if size > limit:
+        raise ValueError(f"Archive invalide : « {name} » trop volumineux ({size // 1024 ** 2} Mo, "
+                         f"maximum {limit // 1024 ** 2} Mo).")
+    return z.read(name)
 
 
 def load_zip(path: str | Path) -> Archive:
@@ -218,9 +261,11 @@ def load_zip(path: str | Path) -> Archive:
     try:
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
+            if len(names) > MAX_ENTRIES:
+                raise ValueError(f"Archive invalide : plus de {MAX_ENTRIES} fichiers.")
             if "config.json" not in names:
                 raise ValueError("Ce fichier n'est pas une archive de répartition (config.json absent).")
-            meta = json.loads(z.read("config.json").decode("utf-8"))
+            meta = json.loads(_read(z, "config.json", MAX_CONFIG_BYTES).decode("utf-8"))
             if not isinstance(meta, dict) or "config" not in meta:
                 raise ValueError("Archive invalide : config.json n'a pas le format attendu.")
             cfg = Config.from_dict(meta["config"])
@@ -229,13 +274,15 @@ def load_zip(path: str | Path) -> Archive:
             if src and not _is_bare_name(src):
                 raise ValueError("Archive invalide : nom du fichier source non autorisé.")
             if src and f"input/{src}" in names:
-                source_name, data = src, z.read(f"input/{src}")
+                source_name, data = src, _read(z, f"input/{src}", MAX_SOURCE_BYTES)
             elif NORMALISED_CSV in names:
-                source_name, data = Path(NORMALISED_CSV).name, z.read(NORMALISED_CSV)
+                source_name, data = Path(NORMALISED_CSV).name, _read(z, NORMALISED_CSV, MAX_SOURCE_BYTES)
             else:
                 raise ValueError("Archive invalide : aucun fichier de préférences.")
     except zipfile.BadZipFile as e:
         raise ValueError("Ce fichier n'est pas une archive ZIP lisible.") from e
     except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as e:
         raise ValueError(f"Archive invalide : {e}") from e
+    except RecursionError as e:
+        raise ValueError("Archive invalide : config.json trop imbriqué.") from e
     return Archive(cfg, prio, source_name, data, str(meta.get("started", "")))

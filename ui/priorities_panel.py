@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDialog
 from repartition.config import Config, MAX_PREFS, Priorities
 from repartition.pipeline import check_guarantee
 from repartition.validation import Student, norm
-from .widgets import Banner
+from .widgets import Banner, esc
 
 
 class PrioritiesPanel(QWidget):
@@ -150,7 +150,7 @@ class PrioritiesPanel(QWidget):
         text = ""
         if self._cfg is not None and self.table.rowCount():
             text = check_guarantee(self._cfg, self._students, self.priorities())
-        self.feasibility.set(f"⚠ <b>Garantie impossible à tenir</b> : {text}" if text else "", "warn")
+        self.feasibility.set(f"⚠ <b>Garantie impossible à tenir</b> : {esc(text)}" if text else "", "warn")
 
     # ---------------------------------------------------------------------------- actions
     def resolve(self, text: str) -> str | None:
@@ -187,7 +187,7 @@ class PrioritiesPanel(QWidget):
             return
         added, unknown = self.add_texts([text])
         if unknown:
-            self.msg.set(f"« {unknown[0]} » ne correspond à aucun étudiant du fichier (ou à plusieurs : précisez).",
+            self.msg.set(f"« {esc(unknown[0])} » ne correspond à aucun étudiant du fichier (ou à plusieurs : précisez).",
                          "bad")
         else:
             self.msg.set("", "info")

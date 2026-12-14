@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QHeaderView, QLabel, QP
 
 from repartition.validation import DUPLICATE_CHOICE, validate, write_template, ValidationResult
 from .state import AppState
-from .widgets import Banner, DropZone, Page
+from .widgets import Banner, DropZone, Page, esc
 
 MAX_ROWS_SHOWN = 1000
 OK_EXT = (".xlsx", ".xlsm", ".csv")
@@ -36,6 +36,7 @@ class DataPage(Page):
         row.addStretch()
         self.body.addLayout(row)
         self.id_label = QLabel("")
+        self.id_label.setTextFormat(Qt.TextFormat.PlainText)      # contient un en-tête du fichier
         self.id_label.setObjectName("hint")
         self.body.addWidget(self.id_label)
         self.banner = Banner("", "info")
@@ -79,9 +80,9 @@ class DataPage(Page):
         p = Path(path)
         if p.suffix.lower() not in OK_EXT:
             hint = " Enregistrez-le d'abord au format .xlsx." if p.suffix.lower() == ".xls" else ""
-            kept = (f" Le fichier précédent, « {Path(self.state.source_path).name} », reste chargé."
+            kept = (f" Le fichier précédent, « {esc(Path(self.state.source_path).name)} », reste chargé."
                     if self.state.source_path else "")
-            self.banner.set(f"❌ <b>Format non pris en charge</b> : « {p.name} ». Formats acceptés : .xlsx, .xlsm, .csv."
+            self.banner.set(f"❌ <b>Format non pris en charge</b> : « {esc(p.name)} ». Formats acceptés : .xlsx, .xlsm, .csv."
                             f"{hint} Déposez un nouveau fichier.{kept}", "bad")
             return
         self.state.source_path = str(p)

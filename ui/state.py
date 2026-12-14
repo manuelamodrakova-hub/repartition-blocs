@@ -80,8 +80,11 @@ def preset_path(name: str) -> Path:
 
 
 def list_presets() -> list[str]:
-    """Noms des préréglages enregistrés, par ordre alphabétique."""
-    return sorted((p.stem for p in presets_dir().glob("*.json")), key=str.casefold)
+    """Noms des préréglages enregistrés, par ordre alphabétique. Un fichier déposé à la main dont le nom ne
+    survivrait pas à `preset_name` (« a+b », « .caché ») est ignoré : il serait listé sans pouvoir être ouvert
+    ni supprimé."""
+    stems = (p.stem for p in presets_dir().glob("*.json"))
+    return sorted((s for s in stems if s and preset_name(s) == s), key=str.casefold)
 
 
 def save_preset(name: str, cfg: Config) -> str:
@@ -105,11 +108,20 @@ def delete_preset(name: str) -> None:
 
 
 # --- archive rouverte ---------------------------------------------------------------------------
-def archive_dir() -> Path:
-    """Dossier où est extrait le fichier source d'une archive rouverte (vidé à chaque ouverture)."""
+def clear_archive_dir() -> None:
+    """Supprime la copie du fichier source d'une archive rouverte (données d'étudiants dans le profil utilisateur) :
+    à chaque ouverture, au retour à l'accueil et à la fermeture de l'application."""
     d = appdata_dir() / "archive_ouverte"
+    if d.is_symlink():
+        raise OSError(f"{d} est un lien : refusé.")
     if d.exists():
         shutil.rmtree(d, ignore_errors=True)
+
+
+def archive_dir() -> Path:
+    """Dossier où est extrait le fichier source d'une archive rouverte (vidé à chaque ouverture)."""
+    clear_archive_dir()
+    d = appdata_dir() / "archive_ouverte"
     d.mkdir(parents=True, exist_ok=True)
     return d
 

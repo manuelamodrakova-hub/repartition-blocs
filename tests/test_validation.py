@@ -262,6 +262,13 @@ def test_normalised_csv_from_an_archive_is_readable(tmp_path):
     assert r.ok and r.students[0].id == "7" and r.students[0].prefs == ["ORL", "Chirurgie", "Pédiatrie"]
 
 
+def test_control_characters_are_removed_from_cells(tmp_path):
+    p = tmp_path / "in.csv"
+    p.write_text("Nom;Prénom;Choix 1;Choix 2;Choix 3\nDup\x01ont;Ma\x07rie;ORL;Chirurgie;Pédiatrie\n", encoding="utf-8")
+    r = validate(p, CFG)
+    assert r.ok and r.students[0].id == "Dupont Marie"
+
+
 def test_unreadable_file(tmp_path):
     p = tmp_path / "bad.xlsx"
     p.write_text("not an excel file")

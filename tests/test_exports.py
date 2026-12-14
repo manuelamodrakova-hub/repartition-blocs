@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import random
@@ -158,7 +159,8 @@ def test_load_zip_rejects_invalid_archives(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["../evasion.csv", "C:/Users/x/evasion.csv", "/tmp/evasion.csv", "..",
-                                  "sous/dossier.csv", "sous\\dossier.csv"])
+                                  "sous/dossier.csv", "sous\\dossier.csv", "CON", "aux.csv", "com1.xlsx",
+                                  "x.xlsx:flux"])
 def test_load_zip_rejects_source_names_that_leave_the_folder(tmp_path, name):
     # le nom du fichier source vient de l'archive : il est réécrit sous le dossier de l'application, jamais ailleurs
     z = tmp_path / "crafted.zip"
@@ -167,6 +169,42 @@ def test_load_zip_rejects_source_names_that_leave_the_folder(tmp_path, name):
         zf.writestr(f"input/{name}", "x")
     with pytest.raises(ValueError, match="non autorisé"):
         load_zip(z)
+
+
+def test_load_zip_rejects_oversized_entries_and_too_many_files(tmp_path):
+    meta = {"config": Config.example().to_dict(), "source_file": "p.csv"}
+    big = tmp_path / "big.zip"
+    with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("config.json", json.dumps(meta))
+        zf.writestr("input/p.csv", b"0" * (51 * 1024 ** 2))             # 51 Mo de zéros : ~50 Ko compressés
+    with pytest.raises(ValueError, match="volumineux"):
+        load_zip(big)
+    many = tmp_path / "many.zip"
+    with zipfile.ZipFile(many, "w") as zf:
+        zf.writestr("config.json", json.dumps(meta))
+        for i in range(1001):
+            zf.writestr(f"x/{i}", b"")
+    with pytest.raises(ValueError, match="1000"):
+        load_zip(many)
+
+
+def test_zip_csv_neutralise_formulas_and_reproduce_strips_the_prefix(tmp_path):
+    # un étudiant tape une formule dans le formulaire : les CSV de l'archive ne doivent pas l'exécuter dans un tableur
+    groups = [Group("=HYPERLINK(\"http://x\",\"clic\")", 5), Group("B", 5)]
+    cfg = Config(n_blocs=1, n_prefs=2, groups=groups)
+    studs = [Student("=cmd|' /C calc'!A0", {"Nom": "+1+1"}, cfg.group_names),
+             Student("-Dupont", {"Nom": "@SUM(1;2)"}, cfg.group_names[::-1]),
+             Student("Normal", {"Nom": "Martin"}, cfg.group_names)]
+    run = pipeline.run(cfg, studs, Priorities(students=["=cmd|' /C calc'!A0"], guarantee_rank=2))
+    out = _reproduce(tmp_path, run)
+    for name in ("input/preferences_normalisees.csv", "input/priorites.csv", "output/affectations.csv"):
+        for line in (out / name).read_text(encoding="utf-8").splitlines()[1:]:
+            for field in next(csv.reader([line])):
+                assert not field or field[0] not in "=+-@\t\r", (name, field)
+    norm_lines = (out / "input/preferences_normalisees.csv").read_text(encoding="utf-8").splitlines()
+    assert norm_lines[1].startswith("'=cmd|' /C calc'!A0") or norm_lines[1].startswith("\"'=cmd|")
+    proc = _run_script(out)                                                 # les identifiants sont restaurés
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_excel_never_contains_formulas(tmp_path):
