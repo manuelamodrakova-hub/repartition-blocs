@@ -76,6 +76,7 @@ Version 0.3 (Windows testé hors écran ; macOS préparé mais non testé). Pist
 2. Contraintes individuelles Imposé / Interdit (existaient dans le classeur Excel).
 3. Alléger encore le paquet (~175 Mo) et/ou le signer ; éventuellement un installateur.
 4. Tester sur les vraies données avec l'exécutable (le dépôt n'en contient aucune).
+5. Points de la revue de sécurité du 2026-12-14 (`docs/REVUE_SECURITE.md`) : rien de critique ; en premier les CSV de l'archive (formules), la marge du départage et les bornes des entiers lus en JSON.
 
 ## Notes
 
