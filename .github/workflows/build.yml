@@ -6,7 +6,9 @@ name: Build and test
 #
 # Pour économiser les minutes d'Actions (dépôt privé) :
 #   - pull request : seulement les vérifications (pyright + tests) sur Ubuntu, le moins cher des runners ;
-#   - push sur main et tags : vérifications, construction et auto-test des paquets Windows et macOS.
+#   - push sur main : vérifications, construction et auto-test des paquets Windows et macOS, puis mise à jour de la
+#     Release « latest » (liens de téléchargement stables, sans compte GitHub) ;
+#   - tag vX.Y.Z : idem, plus une Release numérotée.
 on:
   push:
     branches: [main]
@@ -93,7 +95,26 @@ jobs:
           name: RepartitionBlocs-${{ matrix.name }}
           path: RepartitionBlocs-*.zip
           if-no-files-found: error
-      - name: Attach to the release (tags only)
+      # Release « latest » : mise à jour à chaque push sur main, téléchargeable sans compte GitHub (dépôt public)
+      # aux adresses stables  .../releases/latest/download/RepartitionBlocs-windows.zip  et  ...-macos-arm64.zip.
+      - name: Move the « latest » tag to this commit (main only)
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: git push --force origin HEAD:refs/tags/latest
+      - name: Publish the « latest » release (main only)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Dernière version (main)
+          body: |
+            Paquets construits automatiquement à partir de la branche `main` (commit ${{ github.sha }}).
+            Windows : décompresser et lancer `RepartitionBlocs.exe`. macOS : décompresser, puis clic droit sur
+            l'application → Ouvrir (première fois). Voir le guide d'utilisation dans l'application.
+          files: RepartitionBlocs-*.zip
+          prerelease: false
+          make_latest: true
+      - name: Attach to the versioned release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
