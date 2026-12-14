@@ -33,6 +33,67 @@ def test_duplicate_group_names_case_insensitive():
     assert any("double" in e for e in c.validate())
 
 
+def test_duplicate_group_names_accent_and_space_insensitive():
+    # la lecture des réponses confondrait « Chirurgie » et « Chirurgié » : refusé dès la configuration
+    c = good(); c.groups[0].name = "Chirurgie"; c.groups[1].name = "Chirurgié"
+    assert any("double" in e for e in c.validate())
+    c = good(); c.groups[0].name = "Neuro  logie"; c.groups[1].name = "neuro logie"
+    assert any("double" in e for e in c.validate())
+
+
+def test_bounds_on_groups_capacity_and_time_limit():
+    c = good(); c.groups[0].capacity = 10 ** 7
+    assert any("capacité" in e for e in c.validate())
+    c = good(); c.time_limit = 0
+    assert any("limite de temps" in e for e in c.validate())
+    c = good(); c.groups = [Group(f"G{i}", 1) for i in range(501)]
+    assert any("500" in e for e in c.validate())
+
+
+def test_validate_is_fast_with_an_absurd_number_of_blocs():
+    import time
+    c = good(); c.n_blocs = 10 ** 6
+    t = time.perf_counter()
+    errs = c.validate()
+    assert time.perf_counter() - t < 1 and any("blocs" in e for e in errs)
+
+
+@pytest.mark.parametrize("field,value", [("n_blocs", float("inf")), ("n_blocs", 1e300), ("n_prefs", 10 ** 9),
+                                         ("time_limit", float("nan")), ("n_blocs", True), ("n_blocs", "abc")])
+def test_from_dict_rejects_absurd_integers(field, value):
+    with pytest.raises(ValueError, match=field):
+        Config.from_dict({"groups": [{"name": "A", "capacity": 1}], field: value})
+
+
+def test_from_dict_rejects_absurd_capacity_and_too_many_groups():
+    with pytest.raises(ValueError, match="capacité"):
+        Config.from_dict({"groups": [{"name": "A", "capacity": 2 ** 70}]})
+    with pytest.raises(ValueError, match="capacité"):
+        Config.from_dict({"groups": [{"name": "A", "capacity": float("inf")}]})
+    with pytest.raises(ValueError, match="500"):
+        Config.from_dict({"groups": [{"name": f"G{i}", "capacity": 1} for i in range(501)]})
+
+
+def test_from_dict_normalises_dates_and_strips_control_characters():
+    c = Config.from_dict({"groups": [{"name": "A\x01B", "capacity": "3"}], "title": "T\x07", "n_blocs": 3,
+                          "bloc_starts": ["20200101", "2020-W05-1", "pas une date"], "bloc_labels": [None, "x\x1f"]})
+    assert c.groups[0].name == "AB" and c.groups[0].capacity == 3 and c.title == "T"
+    assert c.bloc_starts == ["2020-01-01", "2020-01-27", "pas une date"] and c.bloc_labels == ["", "x"]
+    assert any("date invalide" in e for e in c.validate())
+
+
+def test_load_rejects_deeply_nested_json(tmp_path):
+    p = tmp_path / "deep.json"
+    p.write_text("[" * 100_000 + "]" * 100_000, encoding="utf-8")
+    with pytest.raises(ValueError, match="imbriqué"):
+        Config.load(p)
+
+
+def test_priorities_from_dict_rejects_infinite_rank():
+    with pytest.raises(ValueError):
+        Priorities.from_dict({"students": ["a"], "guarantee_rank": float("inf")})
+
+
 def test_capacity_and_name_checks():
     c = good(); c.groups[0].capacity = 0; c.groups[1].name = " "
     msgs = " ".join(c.validate())
@@ -105,6 +166,15 @@ def test_load_reports_unreadable_json(tmp_path):
 def test_invalid_date_is_a_validation_error_not_a_crash():
     c = good(); c.bloc_starts = ["22/02/2027"]
     assert any("date invalide" in e for e in c.validate())
+
+
+def test_hand_dropped_preset_with_unusable_name_is_not_listed(tmp_path, monkeypatch):
+    monkeypatch.setenv("REPARTITION_APPDATA", str(tmp_path))
+    from ui.state import list_presets, presets_dir, save_preset
+    save_preset("Normal", good())
+    for bad in ("a+b", ".caché", "x" * 90):
+        (presets_dir() / f"{bad}.json").write_text("{}", encoding="utf-8")
+    assert list_presets() == ["Normal"]
 
 
 def test_presets_are_named_files_in_appdata(tmp_path, monkeypatch):

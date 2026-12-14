@@ -11,7 +11,7 @@ from repartition.config import Config
 from repartition.repro_zip import Archive, load_zip
 from .state import (AppState, archive_dir, delete_preset, last_config_path, list_presets, load_last_config,
                     load_preset, resource_path)
-from .widgets import Banner, Page, card
+from .widgets import Banner, Page, card, esc
 
 GUIDE = "docs/GUIDE_UTILISATEUR.md"
 
@@ -56,6 +56,7 @@ class StartPage(Page):
                                     lay, primary=True)
         self.btn_new.clicked.connect(self.start_new.emit)
         self.btn_last, self.last_hint = self._big("Reprendre la dernière configuration", "", lay)
+        self.last_hint.setTextFormat(Qt.TextFormat.PlainText)     # contient le titre lu dans un JSON
         self.btn_last.clicked.connect(self._last)
         self.btn_zip, _ = self._big("Ouvrir une archive ZIP…",
                                     "Recharge la configuration, les priorités et le fichier d'une répartition déjà "
@@ -115,7 +116,7 @@ class StartPage(Page):
                 c = load_last_config()
                 hint = (f"{c.title} — {len(c.groups)} groupes, {sum(c.capacities)} places"
                         + (f", {c.n_blocs} blocs" if c.n_blocs > 1 else "") + f", {c.n_prefs} préférences.")
-            except (OSError, ValueError) as e:
+            except Exception as e:                  # fichier de l'utilisateur : tout défaut s'affiche, rien ne bloque
                 hint = f"La dernière configuration est illisible : {e}"
                 self.btn_last.setEnabled(False)
         self.last_hint.setText(hint)
@@ -135,8 +136,8 @@ class StartPage(Page):
     def _last(self):
         try:
             self.start_last.emit(load_last_config())
-        except (OSError, ValueError) as e:
-            self.msg.set(f"Impossible de recharger la dernière configuration : {e}", "bad")
+        except Exception as e:
+            self.msg.set(f"Impossible de recharger la dernière configuration : {esc(e)}", "bad")
 
     def _selected_preset(self) -> str | None:
         it = self.presets.currentItem()
@@ -148,8 +149,8 @@ class StartPage(Page):
             return
         try:
             self.start_preset.emit(load_preset(name))
-        except (OSError, ValueError) as e:
-            self.msg.set(f"Préréglage « {name} » illisible : {e}", "bad")
+        except Exception as e:
+            self.msg.set(f"Préréglage « {esc(name)} » illisible : {esc(e)}", "bad")
 
     def _delete_preset(self):
         name = self._selected_preset()
@@ -171,8 +172,8 @@ class StartPage(Page):
             archive: Archive = load_zip(path)
             src = archive_dir() / archive.source_name
             src.write_bytes(archive.source_bytes)
-        except (OSError, ValueError) as e:
-            self.msg.set(f"Impossible d'ouvrir « {Path(path).name} » : {e}", "bad")
+        except Exception as e:                      # archive d'un tiers : tout défaut s'affiche, rien ne bloque
+            self.msg.set(f"Impossible d'ouvrir « {esc(Path(path).name)} » : {esc(e)}", "bad")
             return False
         self.start_archive.emit(archive, str(src))
         return True

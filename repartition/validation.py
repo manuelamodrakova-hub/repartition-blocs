@@ -3,14 +3,13 @@ from __future__ import annotations
 
 import difflib
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 import pandas as pd
 
-from .config import Config
+from .config import Config, norm, strip_control      # `norm` : même règle que pour les groupes de la configuration
 
 CHOICE_PATTERNS = [
     re.compile(r"(?:^|[\s\[(])(\d+)\s*(?:er|re|e|ème|eme|nd|st|rd|th)?\s*(?:choix|choice|pr[eé]f\w*)\b", re.I),
@@ -27,17 +26,11 @@ ID_RE = re.compile(r"\b(?:n[o°]?|num(?:ero)?|id(?:entifiant)?|code|matricule)\W
 ID_HEADER = "Numéro d'étudiant"      # en-tête du modèle Excel
 
 
-def norm(s) -> str:
-    """Normalisation pour comparer des noms : espaces, casse, accents."""
-    s = unicodedata.normalize("NFKD", str(s if s is not None else ""))
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", s).strip().casefold()
-
-
 def clean(s) -> str:
+    """Texte d'une cellule : espaces compressés, caractères de contrôle retirés (ils feraient échouer l'export Excel)."""
     if s is None or (isinstance(s, float) and pd.isna(s)):
         return ""
-    return re.sub(r"\s+", " ", str(s)).strip()
+    return re.sub(r"\s+", " ", strip_control(str(s))).strip()
 
 
 Severity = Literal["Erreur", "Avertissement"]

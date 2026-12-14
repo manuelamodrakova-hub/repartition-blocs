@@ -173,7 +173,11 @@ redonne donc la même affectation, étudiant par étudiant.
 |---|---|---|
 | **Répartition finale (Excel)** | `.xlsx` | *Vue étudiants* : une ligne par étudiant (numéro, nom, groupe et rang obtenus, rang moyen ; prioritaires en jaune). *Vue groupes-blocs* : la liste des étudiants de chaque groupe avec places et effectif. |
 | **Statistiques et résultats (PDF)** | `.pdf` | Rapport A4 de 5 pages (6 avec plusieurs blocs) : synthèse, distribution des rangs, remplissage et rang moyen par groupe, demande vs places, popularité, tableau récapitulatif par groupe. |
-| **Archive de reproductibilité (ZIP)** | `.zip` | Tout pour justifier, rejouer et rouvrir le résultat : fichier source, préférences normalisées, configuration, priorités, résultats, journal, copie exacte du solveur, script `reproduce.py`, README et empreintes SHA-256. Inclut aussi l'Excel et le PDF. S'ouvre depuis l'écran d'accueil. |
+| **Archive de reproductibilité (ZIP)** | `.zip` | Tout pour justifier, rejouer et rouvrir le résultat : fichier source **tel quel** (toutes ses colonnes et propriétés), préférences normalisées, configuration, priorités, résultats, journal, copie exacte du solveur, script `reproduce.py`, README et empreintes SHA-256. Inclut aussi l'Excel et le PDF. S'ouvre depuis l'écran d'accueil. |
+
+Une archive reçue d'un tiers contient un script Python (`reproduce.py`) : ne l'exécutez que si vous faites confiance
+à l'expéditeur. L'application elle-même n'exécute jamais le contenu d'une archive ; elle refuse une archive dont le
+fichier source dépasse 50 Mo ou dont le nom n'est pas un simple nom de fichier.
 
 > 🔒 Ces fichiers contiennent les **noms et préférences** des étudiants : ne les partagez qu'avec les personnes
 > autorisées. Pour diffuser un résultat, utilisez une version anonymisée (ex. numéros à la place des noms).
@@ -208,8 +212,8 @@ La dernière configuration (`last_config.json`) et les préréglages (dossier `p
 - Windows : `%APPDATA%\RepartitionBlocs`
 - Mac : `~/Library/Application Support/RepartitionBlocs`
 
-Aucune donnée d'étudiant n'y est conservée (sauf le fichier d'une archive ZIP ouverte, dans `archive_ouverte`,
-remplacé à chaque ouverture).
+Aucune donnée d'étudiant n'y est conservée, sauf le fichier d'une archive ZIP ouverte, copié dans `archive_ouverte`
+le temps de la session : il est supprimé au retour à l'accueil et à la fermeture de l'application.
 
 ## Ce que l'application ne fait pas (encore)
 

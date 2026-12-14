@@ -41,11 +41,12 @@ from typing import Callable, NamedTuple, Sequence
 import highspy
 import numpy as np
 
-SOLVER_VERSION = "1.4"
+SOLVER_VERSION = "1.5"
 COST_FUNCTIONS = ("Rang", "Rang au carré", "Exponentielle")
 CANCELLED = "Annulé"                # statut d'un calcul interrompu par l'utilisateur
 TIE_BREAK_MAX = 4096                # poids de départage dans [1, TIE_BREAK_MAX]
-COST_TOLERANCE = 1e-6               # marge sur le coût optimal figé lors du départage
+COST_TOLERANCE = 1e-6               # marge relative sur le coût optimal figé lors du départage...
+TIE_BREAK_MARGIN = 0.5              # ...plafonnée : les coûts sont entiers, une solution plus chère l'est d'au moins 1
 
 
 def rank_cost(rank: int, fn: str) -> float:
@@ -340,7 +341,10 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
         assert res.x is not None and res.objective is not None
         tb = ""
         if tie_break and optimal:
-            bound = Row(c, -np.inf, res.objective + COST_TOLERANCE * max(1.0, abs(res.objective)))
+            # Une marge purement relative dépasserait 1 dès que C* >= 1e6 (coût « Exponentielle », nombreuses
+            # préférences) et laisserait le départage retenir une affectation de coût C* + 1 étiquetée optimale.
+            margin = min(TIE_BREAK_MARGIN, COST_TOLERANCE * max(1.0, abs(res.objective)))
+            bound = Row(c, -np.inf, res.objective + margin)
             if remaining() <= 0:
                 tb = "Ignoré"
                 log("Départage ignoré : limite de temps atteinte.")
@@ -352,7 +356,8 @@ def solve(group_names: Sequence[str], capacities: Sequence[int], n_blocs: int,
                     tb = "Ignoré"
                     log("Départage ignoré : aucune solution dans le temps imparti (le coût reste optimal).")
                 else:
-                    res = _Solution(res_c.x, res.objective, True, bound=res.bound, gap=res.gap)
+                    # l'objectif rapporté est celui de l'affectation retournée, jamais une valeur supposée
+                    res = _Solution(res_c.x, float(c @ res_c.x), True, bound=res.bound, gap=res.gap)
                     tb = "Optimal" if res_c.optimal else "Non prouvé"
                     stages = stages + ["Départage : affectation reproductible"
                                        if res_c.optimal else "Départage : non prouvé (limite de temps)"]

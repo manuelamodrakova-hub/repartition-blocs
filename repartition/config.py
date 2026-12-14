@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import json
+import math
+import re
+import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field, asdict
 from datetime import date
 from pathlib import Path
@@ -10,6 +14,51 @@ from .solver import COST_FUNCTIONS
 
 MAX_BLOCS = 12
 MAX_PREFS = 20
+MAX_GROUPS = 500                       # borne le modèle et le contrôle des doublons (quadratique)
+MAX_CAPACITY = 1_000_000
+MAX_TIME_LIMIT = 86_400                # une journée
+_MAX_INT = 1_000_000                   # au-delà, un entier lu dans un JSON est absurde : refusé avant tout widget
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def strip_control(s: str) -> str:
+    """Retire les caractères de contrôle ASCII : interdits dans un classeur Excel, sans usage dans un nom."""
+    return _CONTROL.sub("", s)
+
+
+def norm(s) -> str:
+    """Normalisation pour comparer des noms : espaces, casse, accents.
+
+    Même règle pour les groupes de la configuration et les réponses du fichier : deux groupes qu'elle confond
+    doivent être refusés dès la configuration, sinon les réponses de l'un seraient lues comme celles de l'autre.
+    """
+    s = unicodedata.normalize("NFKD", str(s if s is not None else ""))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", s).strip().casefold()
+
+
+def _int(value, key: str) -> int:
+    """Entier lu dans un JSON : refuse les booléens, les non-finis (Infinity, 1e400) et les valeurs absurdes."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"Configuration invalide : champ « {key} » (entier attendu).")
+    try:
+        f = float(value)
+        if not math.isfinite(f) or abs(f) > _MAX_INT:
+            raise ValueError
+        return int(value) if isinstance(value, int) else int(f)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"Configuration invalide : champ « {key} » (entier attendu, au plus {_MAX_INT}).") from None
+
+
+def _iso(value) -> str:
+    """Date d'un JSON ramenée à AAAA-MM-JJ (Python accepte aussi 20200101, Qt non) ; une date invalide est
+    laissée telle quelle pour que `validate()` la signale."""
+    s = "" if value is None else str(value).strip()
+    try:
+        return date.fromisoformat(s).isoformat() if s else ""
+    except ValueError:
+        return s
 
 
 @dataclass
@@ -77,12 +126,16 @@ class Config:
             errs.append("Ajoutez au moins un groupe.")
         if any(not n for n in names):
             errs.append("Tous les groupes doivent avoir un nom.")
-        low = [n.casefold() for n in names if n]
-        dup = sorted({n for n in low if low.count(n) > 1})
+        if len(self.groups) > MAX_GROUPS:
+            errs.append(f"Au plus {MAX_GROUPS} groupes.")
+        counts = Counter(norm(n) for n in names if n)
+        dup = sorted(n for n, k in counts.items() if k > 1)
         if dup:
-            errs.append("Noms de groupes en double : " + ", ".join(dup) + ".")
-        if any(g.capacity < 1 for g in self.groups):
-            errs.append("Chaque groupe doit avoir une capacité d'au moins 1.")
+            errs.append("Noms de groupes en double (aux majuscules, accents et espaces près) : " + ", ".join(dup) + ".")
+        if any(not (1 <= g.capacity <= MAX_CAPACITY) for g in self.groups):
+            errs.append(f"Chaque groupe doit avoir une capacité comprise entre 1 et {MAX_CAPACITY}.")
+        if not (1 <= self.time_limit <= MAX_TIME_LIMIT):
+            errs.append(f"La limite de temps doit être comprise entre 1 et {MAX_TIME_LIMIT} secondes.")
         if not (1 <= self.n_blocs <= MAX_BLOCS):
             errs.append(f"Le nombre de blocs doit être compris entre 1 et {MAX_BLOCS}.")
         if not (1 <= self.n_prefs <= MAX_PREFS):
@@ -92,7 +145,7 @@ class Config:
                         f"groupes ({len(self.groups)}).")
         if self.n_blocs > len(self.groups):
             errs.append("Il faut au moins autant de groupes que de blocs.")
-        for t in range(self.n_blocs):
+        for t in range(min(max(self.n_blocs, 0), MAX_BLOCS)):      # borné : n_blocs peut venir d'un JSON
             s = self.bloc_starts[t] if t < len(self.bloc_starts) else ""
             e = self.bloc_ends[t] if t < len(self.bloc_ends) else ""
             try:
@@ -124,25 +177,30 @@ class Config:
         if not isinstance(d, dict):
             raise ValueError("Configuration invalide : un objet JSON est attendu.")
         cfg = cls()
+        groups = d.get("groups", [])
+        if not isinstance(groups, list):
+            raise ValueError("Configuration invalide : « groups » doit être une liste de groupes.")
+        if len(groups) > MAX_GROUPS:
+            raise ValueError(f"Configuration invalide : plus de {MAX_GROUPS} groupes.")
         try:
-            cfg.groups = [Group(str(g["name"]), int(g["capacity"])) for g in d.get("groups", [])]
+            cfg.groups = [Group(strip_control(str(g["name"])), _int(g["capacity"], "capacity")) for g in groups]
         except (KeyError, TypeError, ValueError) as e:
             raise ValueError("Configuration invalide : chaque groupe doit avoir un nom (« name ») et une "
-                             "capacité entière (« capacity »).") from e
-        for key, kind in (("title", str), ("cost_function", str), ("n_blocs", int), ("n_prefs", int),
-                          ("time_limit", int)):
+                             f"capacité entière (« capacity », au plus {MAX_CAPACITY}).") from e
+        for key in ("title", "cost_function"):
             if key in d:
                 if isinstance(d[key], bool) or not isinstance(d[key], (str, int, float)):
                     raise ValueError(f"Configuration invalide : champ « {key} ».")
-                try:
-                    setattr(cfg, key, kind(d[key]))
-                except ValueError as e:
-                    raise ValueError(f"Configuration invalide : champ « {key} ».") from e
-        for key in ("bloc_labels", "bloc_starts", "bloc_ends"):
+                setattr(cfg, key, strip_control(str(d[key])))
+        for key in ("n_blocs", "n_prefs", "time_limit"):
+            if key in d:
+                setattr(cfg, key, _int(d[key], key))
+        for key, conv in (("bloc_labels", lambda v: strip_control("" if v is None else str(v))),
+                          ("bloc_starts", _iso), ("bloc_ends", _iso)):
             if key in d:
                 if not isinstance(d[key], list):
                     raise ValueError(f"Configuration invalide : champ « {key} » (liste attendue).")
-                setattr(cfg, key, ["" if v is None else str(v) for v in d[key]])
+                setattr(cfg, key, [conv(v) for v in d[key][:MAX_BLOCS]])
         return cfg
 
     def save(self, path: str | Path) -> None:
@@ -157,6 +215,8 @@ class Config:
             raise ValueError("Configuration invalide : le fichier n'est pas un texte UTF-8.") from e
         except json.JSONDecodeError as e:
             raise ValueError(f"Configuration invalide : JSON illisible (ligne {e.lineno}).") from e
+        except RecursionError as e:
+            raise ValueError("Configuration invalide : JSON trop imbriqué.") from e
         return cls.from_dict(data)
 
 
@@ -199,7 +259,7 @@ class Priorities:
                 students = [str(s) for s in list(d["students"])]
             else:
                 students = [str(k) for k in dict(d.get("weights", {}))]
-            rank = int(d.get("guarantee_rank", 1))
+            rank = _int(d.get("guarantee_rank", 1), "guarantee_rank")
             return cls(students, rank if rank >= 1 else 1)
-        except (AttributeError, TypeError, ValueError) as e:
+        except (AttributeError, TypeError, ValueError, OverflowError) as e:
             raise ValueError("Priorités invalides : liste d'identifiants et rang garanti entier attendus.") from e

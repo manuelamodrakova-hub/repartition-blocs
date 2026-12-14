@@ -255,7 +255,10 @@ Détails :
   machine. Parmi toutes les répartitions de coût optimal $C^\star$, celle qui minimise $\sum r_{p,t}\,x_{p,t}$ est
   pratiquement unique (deux optimales ne diffèrent que par des échanges d'options, dont les poids de départage
   coïncident avec une probabilité négligeable). Le coût reste optimal par construction : la contrainte
-  $\text{coût}(x)\le C^\star$ (à une tolérance $10^{-6}$ près) l'impose. Cette résolution est la plus coûteuse des
+  $\text{coût}(x)\le C^\star+\min(0{,}5;\,10^{-6}\,C^\star)$ l'impose : les coûts étant entiers, aucune
+  répartition plus chère ne satisfait cette borne (une marge purement relative dépasserait $1$ dès
+  $C^\star\ge 10^6$, atteignable avec le coût exponentiel), et l'objectif rapporté est recalculé sur la
+  répartition retournée. Cette résolution est la plus coûteuse des
   trois : la ligne « coût $\le C^\star$ » casse la structure de problème d'affectation, et HiGHS doit brancher ;
   en pratique $0{,}4$ s pour $251$ étudiants et $1$ bloc, $1$ à $5$ s pour $400$ étudiants et $4$ blocs.
 - **Pourquoi deux phases.** Si la phase 1 a une solution, alors $U^\star=0$ et son optimum est exactement celui que

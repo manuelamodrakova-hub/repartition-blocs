@@ -64,6 +64,23 @@ def test_multi_bloc_feasible_and_distinct(n_blocs):
     check_feasible(res, caps, prefs, n_blocs)
 
 
+def test_tie_break_never_accepts_a_costlier_assignment_when_the_objective_is_large():
+    # coût « Exponentielle » et 20 préférences : C* ≈ 2,6·10⁶ ; une marge relative de 1e-6·C* vaudrait 2,6 et
+    # laisserait le départage retenir X→g2, Y→g1 (coût C*+2) si leurs poids de hachage sont plus petits.
+    from repartition.solver import rank_cost
+    H = [f"H{j}" for j in range(1, 20)]
+    F = [f"F{i}" for i in range(1, 6)]
+    groups = ["g1", "g2", "g3"] + H + F
+    pad = [""] * 18
+    prefs = ([["g1", "g2"] + pad, ["g3", "g1"] + pad] + [[h] + [""] * 19 for h in H] + [H + [f] for f in F])
+    keys = ["X3", "Y3"] + [f"B{j}" for j in range(19)] + [f"F{i}" for i in range(5)]
+    res = solve(groups, [1] * len(groups), 1, prefs, cost_function="Exponentielle", student_keys=keys,
+                time_limit=30)
+    assert res.ok and res.status == "Optimal" and res.tie_break == "Optimal"
+    actual = sum(rank_cost(res.rank[i][0], "Exponentielle") for i in range(len(prefs)))
+    assert res.objective == actual and res.rank[0][0] == 1 and res.rank[1][0] == 1
+
+
 def test_duplicates_and_unknown_are_ignored():
     prefs = [["G0", "G0", "X", "G1"], ["G1", "G0", "", "G2"]]
     res = solve(GROUPS, [5] * 6, 2, prefs)

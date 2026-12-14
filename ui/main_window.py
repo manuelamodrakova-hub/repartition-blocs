@@ -9,7 +9,7 @@ from .page_config import ConfigPage
 from .page_data import DataPage
 from .page_run import RunPage
 from .page_start import StartPage
-from .state import AppState
+from .state import AppState, clear_archive_dir
 from .widgets import StepBar
 
 # index de page -> index de l'étape affichée dans la barre (l'accueil n'est pas une étape)
@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         """Pendant un calcul : on l'annule et on attend l'arrêt du solveur plutôt que de détruire un fil actif."""
         run = self.pages["run"]
         if not run.is_running():
+            clear_archive_dir()
             event.accept()
             return
         event.ignore()
@@ -96,6 +97,7 @@ class MainWindow(QMainWindow):
 
     def restart(self) -> None:
         self.state.reset_all()
+        clear_archive_dir()
         self.pages["config"].load_from_cfg(self.state.cfg)
         self.pages["data"]._set_idle()
         self.go("start")

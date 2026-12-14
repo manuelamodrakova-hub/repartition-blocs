@@ -380,6 +380,38 @@ def test_open_archive_restores_config_priorities_and_file(qapp, win, tmp_path):
     assert wait_for(qapp, lambda: not rp.is_running()) and win.state.run.result.ok
 
 
+def test_opened_archive_copy_is_removed_on_restart_and_close(qapp, win, tmp_path):
+    win.go("data", leave="config")
+    rp = load_and_run(qapp, win, tmp_path, n=20)
+    zp = tmp_path / "archive.zip"
+    rp.save_zip(zp)
+    win.restart()
+    folder = tmp_path / "appdata" / "archive_ouverte"
+    assert win.pages["start"].open_archive(str(zp)) and any(folder.iterdir())
+    win.restart()
+    assert not folder.exists()
+    assert win.pages["start"].open_archive(str(zp)) and folder.exists()
+    win.close()
+    assert not folder.exists()
+
+
+def test_user_strings_are_escaped_in_rich_text_banners(win):
+    from repartition import pipeline
+    from repartition.config import Config, Group, Priorities
+    from repartition.validation import Student
+    from ui.page_run import RunPage
+    cfg = Config(n_blocs=1, n_prefs=1, groups=[Group("A <i>x</i>", 1), Group("B", 1)])
+    studs = [Student(sid, {}, ["A <i>x</i>"], name="<b>PIRATE</b>") for sid in ("s1", "s2")]   # un des deux sera hors liste
+    run = pipeline.run(cfg, studs, Priorities())
+    assert run.result.off_list
+    text = RunPage.off_list_text(run)
+    assert "<b>PIRATE</b>" not in text and "&lt;b&gt;PIRATE&lt;/b&gt;" in text    # placé dans « B » : nom de groupe sain
+    sp = win.pages["start"]
+    sp.msg.set("", "bad")
+    sp.open_archive("<img src=x>.zip")                                   # fichier inexistant : le nom est affiché
+    assert "<img" not in sp.msg.text() and "&lt;img" in sp.msg.text()
+
+
 def test_open_archive_rejects_bad_file(win, tmp_path):
     bad = tmp_path / "bad.zip"
     bad.write_bytes(b"not a zip")

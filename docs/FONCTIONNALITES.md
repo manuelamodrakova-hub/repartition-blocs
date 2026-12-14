@@ -100,6 +100,7 @@ Chaque étudiant (`Student`) a un identifiant (`id`, le numéro ou « Nom Préno
 | Choix en double dans une ligne | Erreur ; le bouton *Ignorer les choix en double* les transforme en avertissements (le choix répété est laissé vide) |
 | Étudiant présent plusieurs fois | Avertissement si l'horodatage est lisible sur chacune de ses lignes (dernière réponse gardée) ; Erreur sinon (pas de colonne, ou date vide/illisible) |
 | Deux colonnes pour le même choix k | Erreur (ex. « Choix 1 » et « 1er choix ») |
+| Caractères de contrôle dans une cellule | Retirés à la lecture (ils feraient échouer l'export Excel) |
 | Places totales < nombre d'étudiants | Erreur |
 | Lignes entièrement vides | Ignorées silencieusement |
 
