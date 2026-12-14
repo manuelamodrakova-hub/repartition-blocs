@@ -8,6 +8,10 @@ numériques, CI et empaquetage. Chaque point ci-dessous a été vérifié soit p
 script de démonstration, soit par une requête GitHub en lecture seule. Rien n'est critique : l'application est
 locale, mono-utilisateur, sans réseau. Les points sont classés par ordre de priorité suggéré, pas par gravité.
 
+## État
+
+Branche `fix/security-review` (sur `fix/input-hardening`) : points 1 à 8 corrigés, ainsi que, dans le point 10, les préréglages, les noms réservés, la bannière « départage non prouvé » et les dates. Restent : le point 9 (chaîne de publication, PR séparée) et, dans le point 10, la validation dans le fil de l'interface, les cas limites de l'API du solveur hors interface et la règle `.gitignore` de `tests/data/`.
+
 ## Modèle de menace
 
 - L'utilisateur est de confiance. Les entrées qui ne le sont pas : les **réponses des étudiants** (un texte libre
