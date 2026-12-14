@@ -144,6 +144,9 @@ impérieuse, situation particulière…) :
    **Annuler** interrompt le calcul (rien n'est conservé ; vous pouvez relancer ensuite).
 2. Le **journal d'exécution** affiche la taille du modèle, le statut, l'objectif et la durée. Typiquement, moins
    d'une seconde à quelques secondes.
+3. Le résultat affiché correspond toujours à la configuration et au fichier en cours : si vous revenez en arrière
+   pour modifier l'un ou l'autre, il disparaît et il faut relancer le calcul. Un simple aller-retour sans
+   modification le conserve.
 3. À la fin, des **indicateurs** apparaissent (étudiants, rang moyen, % de 1er choix, etc.) et trois boutons
    d'enregistrement sont actifs.
 

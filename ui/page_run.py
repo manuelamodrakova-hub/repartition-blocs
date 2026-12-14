@@ -121,7 +121,9 @@ class RunPage(Page):
         self.prio_box.set_expanded(bool(st.priorities.students))
         self._refresh_summary()
         self.run_btn.setEnabled(bool(students))
-        if st.run is None:                      # après « Recommencer » ou une annulation : rien à montrer
+        if st.run is not None and (st.run.cfg != st.cfg or st.run.students != students):
+            st.run = None                       # la configuration ou les données ont changé : résultat périmé
+        if st.run is None:                      # idem après « Recommencer » ou une annulation : rien à montrer
             self._clear_result()
 
     def _clear_result(self):
