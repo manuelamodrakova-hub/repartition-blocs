@@ -70,6 +70,16 @@ uv run python app.py                   # lance l'application
 Les dépendances sont déclarées dans `pyproject.toml` ; après toute modification, `uv lock` met à jour `uv.lock`
 (à versionner). PySide6 est épinglé à **6.8.3**.
 
+## Télécharger l'application
+
+Dernière version construite depuis `main`, sans compte GitHub :
+
+- Windows : <https://github.com/manuelamodrakova-hub/repartition-blocs/releases/latest/download/RepartitionBlocs-windows.zip>
+- macOS (Apple Silicon) : <https://github.com/manuelamodrakova-hub/repartition-blocs/releases/latest/download/RepartitionBlocs-macos-arm64.zip>
+
+Ces adresses ne changent pas : la Release « latest » est remplacée à chaque push sur `main`. Les versions numérotées
+(tags `vX.Y.Z`) ont en plus leur propre Release.
+
 ## Construire et publier l'application
 
 Les paquets sont construits **par GitHub Actions** (`.github/workflows/build.yml`), jamais sur un poste de travail :

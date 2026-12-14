@@ -65,6 +65,8 @@ exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 
 
 - 2026-12-13 : lecture du fichier simplifiée — **la première ligne est l'en-tête, la première feuille est lue**, plus de détection de la ligne d'en-tête (elle prenait une ligne de réponses pour l'en-tête dès que les choix étaient des numéros de groupe : constaté sur un vrai export, 211 réponses, 15 choix, codes 1–42). Un titre au-dessus des en-têtes est refusé avec un message explicite. Documenté dans le guide.
 
+- 2026-12-14 : dépôt rendu public ; le workflow publie une Release « latest » à chaque push sur `main` (liens de téléchargement stables, accessibles sans compte GitHub). Les artefacts Actions, eux, exigent toujours un compte.
+
 ## Prochaine étape
 
 Version 0.3 (Windows testé hors écran ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :
