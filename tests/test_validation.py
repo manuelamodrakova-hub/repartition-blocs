@@ -124,6 +124,26 @@ def test_duplicate_student_without_timestamp_is_error(tmp_path):
     assert not r.ok and "présent 2 fois" in r.errors[0].message
 
 
+def test_duplicate_student_with_invalid_timestamp_is_error(tmp_path):
+    hdr = ["Horodateur", "Nom", "Prénom", "Choix 1", "Choix 2", "Choix 3"]
+    p = make_xlsx(tmp_path, hdr, [
+        ["hier", "A", "B", "ORL", "Chirurgie", "Pédiatrie"],
+        [datetime(2026, 10, 5), "A", "B", "Chirurgie", "ORL", "Pédiatrie"],
+        ["", "C", "D", "ORL", "Chirurgie", "Pédiatrie"],                 # seul : pas besoin d'horodatage
+    ])
+    r = validate(p, CFG)
+    assert not r.ok and len(r.errors) == 1
+    assert "illisible à la ligne 2" in r.errors[0].message and r.errors[0].column == "Horodateur"
+
+
+def test_two_columns_for_the_same_choice_are_rejected(tmp_path):
+    p = make_xlsx(tmp_path, ["Nom", "Prénom", "Choix 1", "Choix 1", "Choix 2", "Choix 3"],
+                  [["A", "B", "ORL", "Chirurgie", "Pédiatrie", "ORL"]])
+    r = validate(p, CFG)
+    assert not r.ok and "Plusieurs colonnes désignent le choix 1" in r.errors[0].message
+    assert not r.students                                                # les lignes ne sont pas lues
+
+
 def test_duplicate_student_keeps_latest_with_timestamp(tmp_path):
     hdr = ["Horodateur", "Adresse e-mail", "Nom", "Prénom",
            "Choix par ordre de préférences [Choix 1]", "Choix par ordre de préférences [Choix 2]",

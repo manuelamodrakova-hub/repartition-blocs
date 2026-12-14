@@ -79,8 +79,10 @@ class DataPage(Page):
         p = Path(path)
         if p.suffix.lower() not in OK_EXT:
             hint = " Enregistrez-le d'abord au format .xlsx." if p.suffix.lower() == ".xls" else ""
+            kept = (f" Le fichier précédent, « {Path(self.state.source_path).name} », reste chargé."
+                    if self.state.source_path else "")
             self.banner.set(f"❌ <b>Format non pris en charge</b> : « {p.name} ». Formats acceptés : .xlsx, .xlsm, .csv."
-                            f"{hint} Déposez un nouveau fichier.", "bad")
+                            f"{hint} Déposez un nouveau fichier.{kept}", "bad")
             return
         self.state.source_path = str(p)
         self.state.tolerate_duplicates = False

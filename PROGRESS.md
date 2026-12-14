@@ -67,6 +67,8 @@ exactement l'optimum du classeur Excel (coût 348 avec la fonction « Rang »). 
 
 - 2026-12-14 : dépôt rendu public ; le workflow publie une Release « latest » à chaque push sur `main` (liens de téléchargement stables, accessibles sans compte GitHub). Les artefacts Actions, eux, exigent toujours un compte.
 
+- 2026-12-14 : **durcissement des entrées** (branche `fix/input-hardening`), suite à une revue externe. Archive ZIP : le nom du fichier source lu dans `config.json` doit être un nom nu (plus de `../`, de chemin absolu ni de séparateur), sinon l'archive est refusée — il était réécrit tel quel sous le dossier de l'application. Validation : deux colonnes désignant le même choix k sont une erreur (la seconde était ignorée en silence) ; un étudiant en double dont un horodatage est vide ou illisible est une erreur (le message affirmait à tort que la dernière réponse était gardée). Interface : « Recommencer » efface aussi l'avertissement mémorisé et le résultat affiché sur la page Répartition ; un fichier au format refusé laisse le fichier précédent chargé et le dit ; un résultat dont la configuration ou les étudiants ont changé depuis le calcul n'est plus affiché ni téléchargeable (comparaison des entrées à l'arrivée sur la page, un aller-retour sans modification le conserve). Non retenu de la revue : découper `validation.py`/`solver.py` (le solveur doit rester autonome pour l'archive) et un « mode strict » des en-têtes (option de plus pour un gain faible). Tests ajoutés pour chaque cas.
+
 ## Prochaine étape
 
 Version 0.3 (Windows testé hors écran ; macOS préparé mais non testé). Pistes (voir README « Limites connues ») :

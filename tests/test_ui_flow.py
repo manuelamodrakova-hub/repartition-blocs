@@ -187,6 +187,41 @@ def test_restart_goes_back_to_start(win):
     assert p.table.rowCount() == 12 and p.next_btn.isEnabled()
 
 
+def test_restart_clears_notice_and_previous_result(qapp, win, tmp_path):
+    rp = load_and_run(qapp, win, tmp_path, n=40)
+    assert rp.kpi_card.isVisible() and "terminée" in rp.result_banner.text() and rp.logbox.toPlainText()
+    win.state.notice = "mémorisation impossible"
+    win.restart()
+    assert win.state.notice == ""
+    win.pages["config"]._example()
+    win.go("data", leave="config")
+    f = tmp_path / "again.xlsx"
+    make_prefs_file(f, win.state.cfg, n=30)
+    win.pages["data"].load_file(str(f))
+    win.go("run", leave="data")
+    assert not rp.kpi_card.isVisible() and not rp.result_banner.isVisible() and rp.logbox.toPlainText() == ""
+
+
+def test_result_is_dropped_when_its_inputs_change(qapp, win, tmp_path):
+    rp = load_and_run(qapp, win, tmp_path, n=40)
+    win.go("data", leave="run")
+    win.go("run", leave="data")                     # aller-retour sans changement : le résultat reste
+    assert win.state.run is not None and rp.kpi_card.isVisible()
+    other = tmp_path / "other.xlsx"
+    make_prefs_file(other, win.state.cfg, n=30, seed=2)
+    win.go("data", leave="run")
+    win.pages["data"].load_file(str(other))
+    win.go("run", leave="data")                     # autre fichier : l'ancien résultat n'est plus montré
+    assert win.state.run is None and not rp.kpi_card.isVisible() and not rp.result_banner.isVisible()
+    rp.start()
+    assert wait_for(qapp, lambda: not rp.is_running()) and win.state.run is not None
+    win.go("config", leave="run")
+    win.pages["config"].table.item(0, 1).setData(2, 99)          # une capacité modifiée
+    win.go("data", leave="config")
+    win.go("run", leave="data")
+    assert win.state.run is None and not rp.kpi_card.isVisible()
+
+
 # ---------------------------------------------------------------------------------------- données
 def test_data_page_rejects_then_accepts(win, tmp_path):
     cfg = win.state.cfg
@@ -206,7 +241,8 @@ def test_data_page_rejects_then_accepts(win, tmp_path):
     assert dp.preview.rowCount() == 8 and dp.preview.item(0, 0).text() == "Nom0 Prenom0 (1000)"
     assert dp.id_label.isVisible() and "Numéro d'étudiant" in dp.id_label.text()
     dp.load_file(str(tmp_path / "x.xls"))
-    assert "Format non pris en charge" in dp.banner.text()
+    assert "Format non pris en charge" in dp.banner.text() and "« good.xlsx », reste chargé" in dp.banner.text()
+    assert dp.next_btn.isEnabled() and win.state.source_path == str(good)   # le fichier valide n'est pas perdu
 
 
 def test_data_page_duplicate_choice_button(win, tmp_path):

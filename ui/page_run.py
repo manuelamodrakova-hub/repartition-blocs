@@ -121,6 +121,17 @@ class RunPage(Page):
         self.prio_box.set_expanded(bool(st.priorities.students))
         self._refresh_summary()
         self.run_btn.setEnabled(bool(students))
+        if st.run is not None and (st.run.cfg != st.cfg or st.run.students != students):
+            st.run = None                       # la configuration ou les données ont changé : résultat périmé
+        if st.run is None:                      # idem après « Recommencer » ou une annulation : rien à montrer
+            self._clear_result()
+
+    def _clear_result(self):
+        """Efface le résultat affiché : bannière, indicateurs et téléchargements, journal, mention d'enregistrement."""
+        self.logbox.clear()
+        self.result_banner.set("", "ok")
+        self.kpi_card.setVisible(False)
+        self.saved.set("", "ok")
 
     def _refresh_summary(self):
         st, c = self.state, self.state.cfg
@@ -144,10 +155,7 @@ class RunPage(Page):
         if errs:
             self.result_banner.set("❌ <b>Priorités invalides</b><br>" + "<br>".join(errs), "bad")
             return
-        self.logbox.clear()
-        self.result_banner.set("", "ok")
-        self.kpi_card.setVisible(False)
-        self.saved.set("", "ok")
+        self._clear_result()
         self._set_busy(True)
         self._thread = QThread(self)
         self._worker = Worker(st.cfg, st.validation.students, st.priorities, st.source_path)

@@ -105,8 +105,8 @@ La liste affiche chaque problème avec sa **ligne**, sa **colonne** et un messag
 
 | Gravité | Exemples | Conséquence |
 |---|---|---|
-| **Erreur** | Colonne « Choix k » manquante · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · choix en double · numéro manquant · places insuffisantes · étudiant présent plusieurs fois **sans** horodatage | Impossible de continuer : corrigez le fichier et rechargez-le. |
-| **Avertissement** | Colonnes « Choix » en trop (ignorées) · étudiant présent plusieurs fois **avec** horodatage (la dernière réponse est gardée) · choix en double ignoré | On peut continuer. |
+| **Erreur** | Colonne « Choix k » manquante ou présente deux fois · choix vide · groupe inconnu (avec suggestion : « Vouliez-vous dire … ? ») · choix en double · numéro manquant · places insuffisantes · étudiant présent plusieurs fois **sans** horodatage, ou avec un horodatage vide ou illisible | Impossible de continuer : corrigez le fichier et rechargez-le. |
+| **Avertissement** | Colonnes « Choix » en trop (ignorées) · étudiant présent plusieurs fois **avec** horodatage lisible (la dernière réponse est gardée) · choix en double ignoré | On peut continuer. |
 
 **Choix en double.** Si un étudiant a classé deux fois le même groupe, c'est une erreur. Un bouton **Ignorer les choix
 en double et continuer** apparaît alors : le choix répété est laissé vide et le fichier est accepté. Le bouton
@@ -144,6 +144,9 @@ impérieuse, situation particulière…) :
    **Annuler** interrompt le calcul (rien n'est conservé ; vous pouvez relancer ensuite).
 2. Le **journal d'exécution** affiche la taille du modèle, le statut, l'objectif et la durée. Typiquement, moins
    d'une seconde à quelques secondes.
+3. Le résultat affiché correspond toujours à la configuration et au fichier en cours : si vous revenez en arrière
+   pour modifier l'un ou l'autre, il disparaît et il faut relancer le calcul. Un simple aller-retour sans
+   modification le conserve.
 3. À la fin, des **indicateurs** apparaissent (étudiants, rang moyen, % de 1er choix, etc.) et trois boutons
    d'enregistrement sont actifs.
 
@@ -190,7 +193,9 @@ redonne donc la même affectation, étudiant par étudiant.
 | « Groupe inconnu … Vouliez-vous dire … ? » | Nom de groupe différent de la configuration (faute, espace, renommage). | Corriger le fichier ou le nom du groupe. |
 | « Aucune colonne « Choix 1 » … sur la première ligne » | Les en-têtes ne sont pas sur la première ligne (titre ou ligne vide au-dessus), ou ne contiennent pas « Choix k ». | Supprimer les lignes au-dessus des en-têtes ; vérifier les en-têtes. |
 | « Nombre de préférences incorrect » | Le fichier n'a pas N colonnes « Choix 1…N ». | Renommer les colonnes, ou ajuster le nombre de préférences (étape 1). |
+| « Plusieurs colonnes désignent le choix k » | Deux en-têtes correspondent au même choix (ex. « Choix 1 » et « 1er choix »). | Garder une seule colonne par choix. |
 | « Étudiant présent plusieurs fois… aucune colonne horodatage » | Doublons d'étudiants impossibles à départager. | Supprimer les lignes en trop, ou ajouter une colonne *Horodateur*. |
+| « Étudiant présent plusieurs fois… horodatage vide ou illisible » | Une des lignes de l'étudiant n'a pas de date lisible : on ne peut pas savoir laquelle est la dernière. | Corriger la date, ou supprimer les lignes en trop. |
 | « Doublon : … déjà choisi en Choix k » | Même groupe classé deux fois. | Corriger, ou cliquer *Ignorer les choix en double*. |
 | Fichier `.xls` non lu | Ancien format Excel. | *Enregistrer sous* → `.xlsx`. |
 | Windows/Mac bloque le lancement | Application non signée. | Voir « Démarrer l'application ». |
