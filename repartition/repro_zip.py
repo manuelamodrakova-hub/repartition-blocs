@@ -201,9 +201,16 @@ class Archive:
     """Ce que l'application recharge depuis une archive : configuration, priorités et fichier source."""
     cfg: Config
     priorities: Priorities
-    source_name: str            # nom du fichier source (ou du CSV normalisé s'il manque)
+    source_name: str            # nom du fichier source (ou du CSV normalisé s'il manque) : un nom nu, jamais un chemin
     source_bytes: bytes
     started: str = ""
+
+
+def _is_bare_name(name: str) -> bool:
+    """Vrai si `name` est un simple nom de fichier : ni séparateur, ni « .. », ni chemin absolu. Le nom vient de
+    l'archive elle-même et sert à écrire le fichier source dans un dossier de l'application ; il ne doit jamais
+    pouvoir en sortir."""
+    return name not in ("", ".", "..") and "/" not in name and "\\" not in name and Path(name).name == name
 
 
 def load_zip(path: str | Path) -> Archive:
@@ -218,7 +225,9 @@ def load_zip(path: str | Path) -> Archive:
                 raise ValueError("Archive invalide : config.json n'a pas le format attendu.")
             cfg = Config.from_dict(meta["config"])
             prio = Priorities.from_dict(meta.get("priorities", {}))
-            src = meta.get("source_file") or ""
+            src = str(meta.get("source_file") or "")
+            if src and not _is_bare_name(src):
+                raise ValueError("Archive invalide : nom du fichier source non autorisé.")
             if src and f"input/{src}" in names:
                 source_name, data = src, z.read(f"input/{src}")
             elif NORMALISED_CSV in names:

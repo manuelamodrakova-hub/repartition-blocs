@@ -135,3 +135,4 @@ class AppState:
         self.validation = None
         self.run = None
         self.priorities = Priorities()
+        self.notice = ""

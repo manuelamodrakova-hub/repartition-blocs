@@ -162,13 +162,22 @@ def detect_identity(columns: list[str]) -> dict[str, str]:
 
 
 def find_choice_columns(columns: list[str], n_prefs: int) -> tuple[dict[int, str], list[Issue]]:
-    """Colonnes « Choix k » (k -> en-tête) et problèmes : colonnes manquantes (erreur) ou en trop."""
+    """Colonnes « Choix k » (k -> en-tête) et problèmes : colonnes manquantes ou en double (erreur), en trop."""
     found: dict[int, str] = {}
+    twice: dict[int, list[str]] = {}            # k -> en-têtes qui désignent tous le choix k
     for c in columns:
         k = choice_number(c)
-        if k and k not in found:
+        if not k:
+            continue
+        if k in found:
+            twice.setdefault(k, [found[k]]).append(c)
+        else:
             found[k] = c
     issues = []
+    for k in sorted(k for k in twice if k <= n_prefs):
+        issues.append(Issue("Erreur", 1, "", (
+            f"Plusieurs colonnes désignent le choix {k} : " + ", ".join(f"« {c} »" for c in twice[k])
+            + ". Gardez une seule colonne par choix.")))
     missing = [k for k in range(1, n_prefs + 1) if k not in found]
     extra = sorted(k for k in found if k > n_prefs)
     if missing and not found:
@@ -244,12 +253,17 @@ class _Answer:
 
 def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
                                 id_cols: list[str]) -> tuple[list[Student], list[Issue]]:
-    """Un étudiant présent plusieurs fois : la dernière réponse si un horodatage existe, sinon une erreur."""
+    """Un étudiant présent plusieurs fois : la dernière réponse selon l'horodatage, à condition qu'il soit lisible
+    sur chacune de ses lignes ; sans colonne d'horodatage, ou si l'un de ses horodatages est vide ou illisible,
+    une erreur (la règle n'est jamais devinée). Un étudiant présent une seule fois n'a pas besoin d'horodatage."""
     kept: dict[str, _Answer] = {}
     rows: dict[str, list[int]] = {}
+    unreadable: dict[str, list[int]] = {}       # lignes dont l'horodatage est vide ou illisible
     for a in answers:
         sid = a.student.id
         rows.setdefault(sid, []).append(a.row)
+        if time_col and pd.isna(a.stamp):
+            unreadable.setdefault(sid, []).append(a.row)
         prev = kept.get(sid)
         if prev is None:
             kept[sid] = a
@@ -260,12 +274,18 @@ def keep_one_answer_per_student(answers: list[_Answer], time_col: str | None,
         if len(rws) < 2:
             continue
         where = f"Étudiant « {sid} » présent {len(rws)} fois (lignes {', '.join(map(str, rws))})"
-        if time_col:
-            issues.append(Issue("Avertissement", rws[-1], ", ".join(id_cols),
-                                f"{where} : la dernière réponse (selon « {time_col} ») est conservée."))
-        else:
+        if not time_col:
             issues.append(Issue("Erreur", rws[-1], ", ".join(id_cols),
                                 f"{where} et aucune colonne horodatage pour choisir la réponse à conserver."))
+        elif sid in unreadable:
+            bad = unreadable[sid]
+            issues.append(Issue("Erreur", bad[-1], time_col, (
+                f"{where} : horodatage vide ou illisible {'à la ligne' if len(bad) == 1 else 'aux lignes'} "
+                f"{', '.join(map(str, bad))}, impossible de choisir la réponse à conserver. Corrigez la date ou "
+                f"supprimez les lignes en trop.")))
+        else:
+            issues.append(Issue("Avertissement", rws[-1], ", ".join(id_cols),
+                                f"{where} : la dernière réponse (selon « {time_col} ») est conservée."))
     return [a.student for a in kept.values()], issues
 
 
@@ -282,8 +302,8 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
     columns = [c for c in df.columns if c != "__row__"]
 
     # --- colonnes de choix et d'identification ---------------------------------------------
-    found, issues = find_choice_columns(columns, N)
-    res.issues += issues
+    found, header_issues = find_choice_columns(columns, N)
+    res.issues += header_issues
     res.choice_columns = [found[k] for k in range(1, N + 1) if k in found]
     ident = detect_identity(columns)
     strategies = id_strategies(ident)
@@ -298,8 +318,8 @@ def validate(path: str | Path, cfg: Config, id_strategy: str | None = None,
         res.issues.append(Issue("Avertissement", 1, res.id_strategy, (
             f"Aucune colonne de numéro d'étudiant : les étudiants sont identifiés par Nom + Prénom. Deux homonymes "
             f"seraient confondus ; ajoutez une colonne « {ID_HEADER} » si possible.")))
-    if len(res.choice_columns) < N:                              # colonnes manquantes : inutile de lire les lignes
-        return res
+    if len(res.choice_columns) < N or any(i.severity == "Erreur" for i in header_issues):
+        return res                                               # colonnes de choix invalides : inutile de lire les lignes
     id_cols = strategies[res.id_strategy]
     name_cols = [ident[k] for k in ("nom", "prenom") if k in ident]
     info_cols = [ident[k] for k in ("id", "nom", "prenom", "email") if k in ident]

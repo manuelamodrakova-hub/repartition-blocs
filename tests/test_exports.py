@@ -157,6 +157,18 @@ def test_load_zip_rejects_invalid_archives(tmp_path):
         load_zip(other)
 
 
+@pytest.mark.parametrize("name", ["../evasion.csv", "C:/Users/x/evasion.csv", "/tmp/evasion.csv", "..",
+                                  "sous/dossier.csv", "sous\\dossier.csv"])
+def test_load_zip_rejects_source_names_that_leave_the_folder(tmp_path, name):
+    # le nom du fichier source vient de l'archive : il est réécrit sous le dossier de l'application, jamais ailleurs
+    z = tmp_path / "crafted.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("config.json", json.dumps({"config": Config.example().to_dict(), "source_file": name}))
+        zf.writestr(f"input/{name}", "x")
+    with pytest.raises(ValueError, match="non autorisé"):
+        load_zip(z)
+
+
 def test_excel_never_contains_formulas(tmp_path):
     # un identifiant, une colonne d'identité ou un nom de groupe commençant par « = » reste du texte
     groups = [Group('=HYPERLINK("http://x","clic")', 5), Group("B", 5)]
